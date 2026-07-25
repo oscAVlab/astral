@@ -27,7 +27,7 @@ input[type="range"]{accent-color:var(--accent)}
 ::-webkit-scrollbar{width:8px;height:8px}
 ::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
 
-#header{height:50px;flex-shrink:0;display:flex;align-items:center;gap:10px;padding:5px 14px;border-bottom:1px solid var(--border);background:var(--bg2)}
+#header{height:38px;flex-shrink:0;display:flex;align-items:center;gap:10px;padding:5px 14px;border-bottom:1px solid var(--border);background:var(--bg2)}
 .brand-mark{display:flex;align-items:baseline;flex-shrink:0;padding-right:10px;border-right:1px solid var(--border2);font-family:'Roboto',sans-serif;font-size:15px;letter-spacing:-0.025em;line-height:1}
 .brand-mark .bm-text{color:rgba(244,241,234,0.65);font-weight:300}
 .brand-mark .bm-block{display:inline-flex;transform:translateY(3.75px);margin-left:1.13px;margin-right:0.53px}
@@ -53,7 +53,7 @@ input[type="range"]{accent-color:var(--accent)}
 .body-card{background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:8px;margin-bottom:8px}
 .body-card.disabled{opacity:0.45}
 .body-hdr{display:flex;align-items:center;gap:6px;margin-bottom:6px}
-.body-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.body-glyph{font-size:15px;line-height:1;flex-shrink:0;width:16px;text-align:center;font-family:'Roboto',sans-serif}
 .body-name{font-size:11px;font-weight:500;flex:1}
 .body-pos{font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text3)}
 .ctrl-row{display:flex;align-items:center;gap:4px;margin-bottom:4px;flex-wrap:wrap}
@@ -79,7 +79,7 @@ input[type="range"]{accent-color:var(--accent)}
 <path d="M 3.15 0 L 5.5125 -3.36 L 7.875 0 L 10.2375 3.36 L 12.6 0" fill="none" stroke="#00B3A4" stroke-width="1.05" stroke-linejoin="miter" stroke-linecap="square"/>
 </svg></span><span class="bm-text">lab</span>
 </div>
-<h1>Astral <span style="font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text4);font-weight:400;letter-spacing:0.04em;vertical-align:middle">v1.08</span></h1>
+<h1>Astral <span style="font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text4);font-weight:400;letter-spacing:0.04em;vertical-align:middle">v1.09</span></h1>
 <div style="margin-left:auto;display:flex;align-items:center;gap:6px">
 <button class="btn-sm" id="play-btn" disabled>▶ Play</button>
 <button class="btn-sm" id="stop-btn" disabled>■ Stop</button>
@@ -500,19 +500,19 @@ function $(s){return document.querySelector(s)}
 function $$(s){return document.querySelectorAll(s)}
 
 const ZODIAC=['Aries','Tauro','Géminis','Cáncer','Leo','Virgo','Libra','Escorpio','Sagitario','Capricornio','Acuario','Piscis'];
-const ZODIAC_SYM=['♈','♉','♊','♋','♌','♍','♎','♏','♐','♑','♒','♓'];
+const ZODIAC_SYM=['♈︎','♉︎','♊︎','♋︎','♌︎','♍︎','♎︎','♏︎','♐︎','♑︎','♒︎','♓︎'];
 
 const BODIES=[
-{key:'sun',name:'Sol',body:'Sun',color:'#FFD54A',orbitalDays:365.2422,rotationDays:25.38,meaning:'Identidad, voluntad, el yo central'},
-{key:'moon',name:'Luna',body:'Moon',color:'#D8D2E8',orbitalDays:27.3217,rotationDays:27.3217,meaning:'Emoción, instinto, memoria'},
-{key:'mercury',name:'Mercurio',body:'Mercury',color:'#B8B0A0',orbitalDays:87.969,rotationDays:58.646,meaning:'Comunicación, pensamiento, aprendizaje'},
-{key:'venus',name:'Venus',body:'Venus',color:'#E8C979',orbitalDays:224.701,rotationDays:243.025,meaning:'Vínculos, valores, placer estético'},
-{key:'mars',name:'Marte',body:'Mars',color:'#D9548F',orbitalDays:686.980,rotationDays:1.02595,meaning:'Impulso, acción, conflicto/deseo'},
-{key:'jupiter',name:'Júpiter',body:'Jupiter',color:'#E0A868',orbitalDays:4332.59,rotationDays:0.41354,meaning:'Expansión, optimismo, sentido/fe'},
-{key:'saturn',name:'Saturno',body:'Saturn',color:'#C9B896',orbitalDays:10759.22,rotationDays:0.44401,meaning:'Estructura, límites, disciplina/tiempo'},
-{key:'uranus',name:'Urano',body:'Uranus',color:'#8FD3D9',orbitalDays:30688.5,rotationDays:0.71833,meaning:'Ruptura, cambio súbito, individuación'},
-{key:'neptune',name:'Neptuno',body:'Neptune',color:'#6B8FD9',orbitalDays:60182,rotationDays:0.6713,meaning:'Disolución, imaginación, lo intangible'},
-{key:'pluto',name:'Plutón',body:'Pluto',color:'#9A8AFF',orbitalDays:90560,rotationDays:6.3872,meaning:'Transformación profunda, poder, lo oculto'}
+{key:'sun',name:'Sol',body:'Sun',glyph:'☉︎',color:'#FFCC33',orbitalDays:365.2422,rotationDays:25.38,meaning:'Identidad, voluntad, el yo central'},
+{key:'moon',name:'Luna',body:'Moon',glyph:'☽︎',color:'#B3A8F0',orbitalDays:27.3217,rotationDays:27.3217,meaning:'Emoción, instinto, memoria'},
+{key:'mercury',name:'Mercurio',body:'Mercury',glyph:'☿︎',color:'#F2953B',orbitalDays:87.969,rotationDays:58.646,meaning:'Comunicación, pensamiento, aprendizaje'},
+{key:'venus',name:'Venus',body:'Venus',glyph:'♀︎',color:'#F25B94',orbitalDays:224.701,rotationDays:243.025,meaning:'Vínculos, valores, placer estético'},
+{key:'mars',name:'Marte',body:'Mars',glyph:'♂︎',color:'#F23B4A',orbitalDays:686.980,rotationDays:1.02595,meaning:'Impulso, acción, conflicto/deseo'},
+{key:'jupiter',name:'Júpiter',body:'Jupiter',glyph:'♃︎',color:'#7B5CF0',orbitalDays:4332.59,rotationDays:0.41354,meaning:'Expansión, optimismo, sentido/fe'},
+{key:'saturn',name:'Saturno',body:'Saturn',glyph:'♄︎',color:'#C99A3B',orbitalDays:10759.22,rotationDays:0.44401,meaning:'Estructura, límites, disciplina/tiempo'},
+{key:'uranus',name:'Urano',body:'Uranus',glyph:'♅︎',color:'#3BD9E8',orbitalDays:30688.5,rotationDays:0.71833,meaning:'Ruptura, cambio súbito, individuación'},
+{key:'neptune',name:'Neptuno',body:'Neptune',glyph:'♆︎',color:'#3B6FE8',orbitalDays:60182,rotationDays:0.6713,meaning:'Disolución, imaginación, lo intangible'},
+{key:'pluto',name:'Plutón',body:'Pluto',glyph:'♇︎',color:'#8C3BE8',orbitalDays:90560,rotationDays:6.3872,meaning:'Transformación profunda, poder, lo oculto'}
 ];
 
 const S={
@@ -763,7 +763,7 @@ function polar(lonDeg,radius,cx,cy){
 const angle=(180-lonDeg)*Math.PI/180;
 return {x:cx+radius*Math.cos(angle),y:cy-radius*Math.sin(angle)};
 }
-const PLANET_SYM={sun:'☉',moon:'☽',mercury:'☿',venus:'♀',mars:'♂',jupiter:'♃',saturn:'♄',uranus:'♅',neptune:'♆',pluto:'♇'};
+
 
 function renderWheel(){
 const size=S.wheelSize||440,cx=size/2,cy=size/2;
@@ -808,7 +808,7 @@ svg+=`<line x1="${p1.x}" y1="${p1.y}" x2="${p0.x}" y2="${p0.y}" stroke="#F4F1EA"
 for(let i=0;i<12;i++){
 const mid=i*30+15;
 const ps=polar(mid,(rSignOut+rSignIn)/2,cx,cy);
-svg+=`<text x="${ps.x}" y="${ps.y}" fill="#00B3A4" font-size="16" text-anchor="middle" dominant-baseline="central">${ZODIAC_SYM[i]}</text>`;
+svg+=`<text x="${ps.x}" y="${ps.y}" fill="#C4C0B4" font-size="${size*0.05}" text-anchor="middle" dominant-baseline="central">${ZODIAC_SYM[i]}</text>`;
 }
 
 // planets — sorted by longitude, staggered radius on close conjunctions to avoid label collisions
@@ -828,7 +828,7 @@ const op=st.enabled?1:0.32;
 svg+=`<line x1="${p.x}" y1="${p.y}" x2="${pl.x}" y2="${pl.y}" stroke="${b.color}" stroke-width="0.5" stroke-dasharray="1,2" opacity="${op*0.6}"/>`;
 svg+=`<circle cx="${p.x}" cy="${p.y}" r="3" fill="${b.color}" opacity="${op}"/>`;
 svg+=`<circle cx="${pl.x}" cy="${pl.y}" r="10" fill="#0D0D0C" stroke="${b.color}" stroke-width="1" opacity="${op}"/>`;
-svg+=`<text x="${pl.x}" y="${pl.y}" fill="${b.color}" font-size="12" text-anchor="middle" dominant-baseline="central" opacity="${op}">${PLANET_SYM[b.key]}</text>`;
+svg+=`<text x="${pl.x}" y="${pl.y}" fill="${b.color}" font-size="12" text-anchor="middle" dominant-baseline="central" opacity="${op}">${b.glyph}</text>`;
 });
 svg+=`</svg>`;
 $('#wheel-wrap').innerHTML=svg;
@@ -844,7 +844,7 @@ const st=S.bodies[b.key];
 const card=document.createElement('div');card.className=`body-card${st.enabled?'':' disabled'}`;
 
 const hdr=document.createElement('div');hdr.className='body-hdr';
-const dot=document.createElement('span');dot.className='body-dot';dot.style.background=b.color;hdr.appendChild(dot);
+const dot=document.createElement('span');dot.className='body-glyph';dot.textContent=b.glyph;dot.style.color=b.color;hdr.appendChild(dot);
 const nm=document.createElement('span');nm.className='body-name';nm.textContent=b.name;nm.title=b.meaning;nm.style.cursor='help';nm.style.borderBottom='1px dotted var(--text4)';hdr.appendChild(nm);
 const pos=document.createElement('span');pos.className='body-pos';pos.textContent=st.sign?`${st.sign} ${st.signDeg.toFixed(1)}° · C${st.house}`:'—';hdr.appendChild(pos);
 const enBtn=document.createElement('button');enBtn.className=`btn-sm${st.enabled?' active':''}`;enBtn.style.marginLeft='4px';enBtn.textContent=st.enabled?'On':'Off';
@@ -1037,7 +1037,7 @@ S.analyser.getByteFrequencyData(rtaData);
 ctx2d.clearRect(0,0,W,H);
 ctx2d.fillStyle='#0D0D0C';ctx2d.fillRect(0,0,W,H);
 ctx2d.strokeStyle='#242420';ctx2d.lineWidth=1;
-ctx2d.font=Math.max(9,H*0.07)+"px 'Roboto Mono',monospace";ctx2d.fillStyle='#726E63';
+ctx2d.font=Math.max(9,H*0.07)+"px 'Roboto Mono',monospace";ctx2d.fillStyle='#726E63';ctx2d.textAlign='start';
 [20,50,100,200,500,1000,2000,5000,10000,20000].forEach(f=>{
 const x=freqToX(f,W);
 ctx2d.beginPath();ctx2d.moveTo(x,0);ctx2d.lineTo(x,H);ctx2d.stroke();
@@ -1067,6 +1067,7 @@ ctx2d.strokeStyle=`rgba(0,179,164,${specOp})`;ctx2d.lineWidth=1.3;ctx2d.stroke()
 
 // marcadores de altura activa por cuerpo
 const markOp=(S.rtaMarkerOpacity??0.6);
+ctx2d.textAlign='center';
 BODIES.forEach(b=>{
 const st=S.bodies[b.key];
 if(!st.enabled)return;
@@ -1076,7 +1077,10 @@ const f=pitchFreq(b,source);
 if(f<FMIN||f>FMAX)return;
 const x=freqToX(f,W);
 ctx2d.strokeStyle=hexToRgba(b.color,markOp);ctx2d.lineWidth=1;
-ctx2d.beginPath();ctx2d.moveTo(x,0);ctx2d.lineTo(x,H*0.92);ctx2d.stroke();
+ctx2d.beginPath();ctx2d.moveTo(x,H*0.14);ctx2d.lineTo(x,H*0.92);ctx2d.stroke();
+ctx2d.fillStyle=hexToRgba(b.color,Math.min(1,markOp+0.25));
+ctx2d.font=Math.max(10,H*0.1)+"px 'Roboto',sans-serif";
+ctx2d.fillText(b.glyph,x,H*0.12);
 });
 });
 requestAnimationFrame(draw);
