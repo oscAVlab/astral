@@ -1,102 +1,586 @@
-<!doctype html>
-<html lang="es">
+<!DOCTYPE html>
+<html lang="es" data-mode="ink">
 <head>
 <meta charset="utf-8">
-<title>osc[AV]lab — Astral</title>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Astral v1.12 · sonificación de carta astral · oscAVlab</title>
+<meta name="application-name" content="oscAVlab Astral">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'><rect width='512' height='512' fill='%23f4f1ea'/><path d='M 110.55896774193548 149.66916129032256 L 82.44851612903226 149.66916129032256 L 82.44851612903226 362.33083870967744 L 110.55896774193548 362.33083870967744' fill='none' stroke='%230d0d0c' stroke-width='31.777032258064516' stroke-linejoin='miter' stroke-linecap='square'></path><path d='M 401.4410322580645 149.66916129032256 L 429.55148387096773 149.66916129032256 L 429.55148387096773 362.33083870967744 L 401.4410322580645 362.33083870967744' fill='none' stroke='%230d0d0c' stroke-width='31.777032258064516' stroke-linejoin='miter' stroke-linecap='square'></path><path d='M 120.33651612903226 256 L 188.16825806451612 172.8908387096774 L 256 256 L 323.8317419354839 339.1091612903226 L 391.66348387096775 256' fill='none' stroke='%2300b3a4' stroke-width='34.221419354838716' stroke-linejoin='miter' stroke-linecap='square'></path></svg>">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;600&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<style>
-:root{--bg:#0D0D0C;--bg2:#151512;--bg3:#1B1B17;--border:#242420;--border2:#332F26;--text:#F4F1EA;--text2:#A8A499;--text3:#726E63;--text4:#47443C;--accent:#00B3A4;--accent-bg:rgba(0,179,164,0.08);--accent-border:rgba(0,179,164,0.35);--danger:#E8593C;--clock:#F2A623}
-*{box-sizing:border-box}
-html,body{margin:0;padding:0;height:100%}
-body{background:var(--bg);color:var(--text);font-family:'Roboto','Helvetica Neue',sans-serif;font-size:12px;overflow:hidden}
-button,input,select{font-family:inherit;background:var(--bg2);color:var(--text);border:1px solid var(--border2);border-radius:3px}
-button{cursor:pointer}
-.btn{background:var(--bg2);border:1px solid var(--border2);color:var(--text);padding:6px 10px;border-radius:4px;font-size:11px;font-weight:500}
-.btn:hover{border-color:var(--accent-border)}
-.btn:disabled{opacity:0.4;cursor:not-allowed}
-.btn-sm{background:var(--bg2);border:1px solid var(--border2);color:var(--text2);padding:3px 6px;border-radius:3px;font-size:10px}
-.btn-sm.active{background:var(--accent-bg);color:var(--accent);border-color:var(--accent-border)}
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- nube:inicio -->
+<script>
+// osc[AV]lab Presets · cliente v0.2. El mismo archivo sirve para el panel y para cualquier app.
+//
+//   const nube = await OscPresets.conectar("https://oscavlab.github.io/presets/portero.json");
+//   const compartidos = await nube.publicos("astral");   // sin usuario: los que Alejandro comparte, ya completos
+//   await nube.entrar(correo, clave);
+//   const { mios, compartidos } = await nube.pide("lista", { app: "ltc" });
+//   const [archivo] = await nube.pide("traer", { ids: [mios[0].id] });
+//   const r = await nube.pide("guardar", { preset: archivo, base: archivo.rev });
+//   // r.hecho: nuevo | actualizado | igual | copia | conflicto (se guardaron las dos versiones; r.id es la tuya)
+//
+// La dirección del portero se lee de portero.json: para mudar el servidor se cambia ese archivo, no las apps.
+(function () {
+  "use strict";
+  class Fallo extends Error { constructor(estado, texto) { super(texto); this.estado = estado; } }
+
+  async function conectar(config, clave = "osc.presets.sesion") {
+    const c = await (await fetch(config, { cache: "no-cache" })).json();
+    if (c.v !== 1) throw new Fallo(0, "Esta app necesita actualizarse");
+    let ses = null, renovando = null;
+    try { ses = JSON.parse(sessionStorage.getItem(clave)); } catch { /* sin sesión */ }
+    const recordar = (s) => { ses = s; try { s ? sessionStorage.setItem(clave, JSON.stringify(s)) : sessionStorage.removeItem(clave); } catch { /* sin memoria */ } };
+
+    async function llamar(accion, d, conSesion) {
+      let r;
+      try {
+        r = await fetch(c.portero, { method: "POST", credentials: "omit", body: JSON.stringify({ ...d, accion }),
+          headers: { "Content-Type": "application/json", ...(conSesion && ses ? { Authorization: "Bearer " + ses.acceso } : {}) } });
+      } catch { throw new Fallo(0, "Sin conexión con la nube"); }
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Fallo(r.status, j.error || "Error " + r.status);
+      return j;
+    }
+    // Una sola renovación a la vez: el refresh solo vale una vez.
+    const renovar = () => renovando ??= llamar("refrescar", { refresh: ses?.refresh }).then((s) => recordar({ ...s, correo: ses?.correo }), (e) => { if (e.estado === 401) recordar(null); throw e; }).finally(() => { renovando = null; });
+
+    return {
+      get dentro() { return !!ses; },
+      get correo() { return ses?.correo ?? null; },
+      publicos: (app) => llamar("publicos", { app }),
+      async entrar(correo, contrasena) { recordar({ ...await llamar("entrar", { correo, clave: contrasena }), correo }); },
+      async salir() { try { if (ses) await llamar("salir", {}, true); } catch { /* se borra igual */ } recordar(null); },
+      async pide(accion, d = {}) {
+        if (!ses) throw new Fallo(401, "Entra primero");
+        if (ses.caduca && ses.caduca * 1000 < Date.now() + 30000) await renovar();
+        try { return await llamar(accion, d, true); }
+        catch (e) { if (e.estado !== 401) throw e; await renovar(); return llamar(accion, d, true); }
+      },
+    };
+  }
+
+  // Preset nuevo con el formato común. "datos" es lo propio de cada app.
+  function nuevo(app, nombre, datos, mas = {}) {
+    const t = new Date().toISOString();
+    return { formato: "oscavlab.preset", v: 1, id: crypto.randomUUID(), app, tipo: "preset", esquema: 1, appVersion: null, nombre, rev: 1,
+      creado: t, modificado: t, etiquetas: [], notas: "", origen: null, ...mas, datos };
+  }
+  window.OscPresets = { conectar, nuevo, Fallo };
+})();
+// osc[AV]lab Presets · nube para las tools v0.1. Va dentro de cada HTML, detrás de cliente.js (lo pone poner.js).
+//
+//   const nube = OscNube({ app: "astral", publico: true, version: "1.12", antes: "#presets-list", alCambiar: renderPresets });
+//   const lista = await nube.lista();      // [{ id, name, data, tipo, grupo: "mio" | "compartido" | "local", coleccion, created_at, updated_at }]
+//   const r = await nube.guardar({ id, name, data });   // sin id: nuevo. r = { id, name, aviso }
+//   await nube.renombrar(id, nombre); await nube.borrar(id); await nube.ordenar(ids);
+//
+// publico: sin usuario se ven los Compartidos y se guarda en este equipo. Si no, la app pide entrar al abrir.
+// En el navegador la sesión dura lo que la pestaña. En la app de Mac la lleva el proceso principal (OSCAV.nube) y aquí no llega.
+(function () {
+  "use strict";
+  const CONFIG = "https://oscavlab.github.io/presets/portero.json";
+  const GRUPOS = { mio: "Míos", compartido: "Compartidos", local: "En este equipo" };
+  const MAC = !!(window.OSCAV && window.OSCAV.nube);
+  const h = (que, p = {}, ...hijos) => { const [t, c] = que.split("."), e = Object.assign(document.createElement(t), p); if (c) e.className = c; e.append(...hijos.filter((x) => x != null)); return e; };
+  const leer = (k, si) => { try { return JSON.parse(localStorage.getItem(k)) ?? si; } catch { return si; } };
+  const poner = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+
+  // Lo que viene de otra persona no puede llevar HTML: varias tools pintan sus datos con innerHTML.
+  function limpio(v) {
+    if (typeof v === "string") {
+      if (/^\s*[[{]/.test(v)) try { return JSON.stringify(limpio(JSON.parse(v))); } catch { /* no era JSON */ }
+      return v.replace(/[<>"`]/g, (c) => ({ "<": "‹", ">": "›", '"': "″", "`": "ʼ" })[c]);
+    }
+    if (Array.isArray(v)) return v.map(limpio);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [limpio(k), limpio(x)]));
+    return v;
+  }
+
+  // Las dos maneras de llegar a la nube, con la misma forma
+  function porWeb(app) {
+    let c = null;
+    const cliente = async () => {
+      if (c) return c;
+      try { return c = await window.OscPresets.conectar(CONFIG); } catch (e) { throw e.estado === undefined ? new window.OscPresets.Fallo(0, "Sin conexión con la nube") : e; }
+    };
+    return {
+      quien: async () => { const x = await cliente(); return x.dentro ? x.correo || "Con sesión" : null; },
+      entrar: async (correo, clave) => (await cliente()).entrar(correo, clave),
+      salir: async () => (await cliente()).salir(),
+      publicos: async () => (await cliente()).publicos(app),
+      pide: async (accion, d) => (await cliente()).pide(accion, d),
+    };
+  }
+  function porMac() {
+    const va = async (accion, d) => { const r = await window.OSCAV.nube(accion, d || {}); if (r.error !== undefined) throw new window.OscPresets.Fallo(r.estado, r.error); return r.ok; };
+    return { quien: () => va("quien"), entrar: (correo, clave) => va("entrar", { correo, clave }), salir: () => va("salir"), publicos: () => va("publicos"), pide: va };
+  }
+
+  window.OscNube = function ({ app, publico = false, version = null, antes, orden = "creado", local = "osc.presets.local." + app, alCambiar = () => {} }) {
+    const T = MAC ? porMac() : porWeb(app), COPIA = "osc.presets.copia." + app;
+    let correo = null, sinNube = false, nota = "", mirado = null;
+    const vistos = new Map();   // id → { grupo, archivo }
+    const locales = () => { const l = leer(local, []); return Array.isArray(l) ? l.filter((x) => x && x.id && x.data) : []; };
+    const guardaLocales = (l) => { if (!poner(local, l)) throw new Error("Este equipo no deja guardar más. Exporta el preset a un archivo."); };
+    const mirar = () => mirado ??= T.quien().then((q) => { correo = q; }).catch(() => { mirado = null; });
+    const red = (e) => e.estado === 0;
+
+    // ── presets ──
+    const ficha = (archivo, grupo, coleccion) => {
+      if (grupo === "compartido" || archivo.origen) archivo = { ...archivo, nombre: limpio(archivo.nombre), datos: limpio(archivo.datos) };
+      vistos.set(archivo.id, { grupo, archivo });
+      return { id: archivo.id, name: archivo.nombre, data: archivo.datos, tipo: archivo.tipo || "preset", grupo, coleccion: coleccion ? limpio(coleccion) : null, created_at: archivo.creado, updated_at: archivo.modificado };
+    };
+    async function deLaNube() {
+      if (!correo) return { mios: [], compartidos: (await T.publicos()).map((a) => [a, a.coleccion]) };
+      const l = await T.pide("lista", { app }), col = Object.fromEntries(l.colecciones.map((c) => [c.id, c.nombre]));
+      const mios = l.mios.map((x) => x.id), comp = l.compartidos.filter((x) => !x.fuente), ids = [...mios, ...comp.map((x) => x.id)], todo = new Map();   // «fuente»: es copia de uno mío, que ya sale arriba
+      for (let i = 0; i < ids.length; i += 100) for (const a of await T.pide("traer", { ids: ids.slice(i, i + 100) })) todo.set(a.id, a);
+      return { mios: mios.map((id) => todo.get(id)).filter(Boolean), compartidos: comp.filter((x) => todo.has(x.id)).map((x) => [todo.get(x.id), col[x.coleccion]]) };
+    }
+    async function lista() {
+      await mirar();
+      let r = { mios: [], compartidos: [] }; nota = "";
+      if (correo || publico) {
+        const de = correo || "";
+        try { r = await deLaNube(); if (MAC || !correo) poner(COPIA, { de, ...r }); }
+        catch (e) {
+          if (e.estado === 401) await caducada();
+          const c = leer(COPIA, null);
+          if (red(e) && c && c.de === de) { r = c; nota = "Sin conexión: esta es la última copia."; } else nota = e.message;
+        }
+      }
+      vistos.clear();
+      const mios = r.mios.map((a) => ficha(a, "mio"));
+      if (orden === "pos") mios.reverse(); else if (orden === "nombre") mios.sort((a, b) => a.name.localeCompare(b.name)); else mios.sort((a, b) => String(b[orden === "cambio" ? "updated_at" : "created_at"]).localeCompare(String(a[orden === "cambio" ? "updated_at" : "created_at"])));
+      const suyos = locales().map((x) => { vistos.set(x.id, { grupo: "local", archivo: x }); return { tipo: "preset", ...x, grupo: "local", coleccion: null }; });
+      pinta();
+      return [...mios, ...r.compartidos.map(([a, c]) => ficha(a, "compartido", c)), ...suyos];
+    }
+    function enEsteEquipo({ id, name, data, tipo = "preset" }) {
+      const l = locales(), t = new Date().toISOString(), i = l.findIndex((x) => x.id === id);
+      const x = { created_at: t, ...(i >= 0 ? l[i] : { id: "l" + crypto.randomUUID() }), name, data, tipo, updated_at: t };
+      if (i >= 0) l[i] = x; else l.unshift(x);
+      guardaLocales(l); vistos.set(x.id, { grupo: "local", archivo: x }); pinta();
+      return x;
+    }
+    async function guardar(p) {
+      await mirar();
+      const v = vistos.get(p.id), datos = JSON.parse(JSON.stringify(p.data));
+      if (!correo && !publico && !sinNube) { pedirEntrar(); throw new Error("Entra para guardar en la nube"); }
+      if (!correo) { const x = enEsteEquipo({ ...p, data: datos }); return { id: x.id, name: x.name, aviso: "Guardado en este equipo" }; }
+      const nuevo = !v || v.grupo === "local", base = nuevo ? undefined : v.archivo.rev;
+      const archivo = nuevo ? window.OscPresets.nuevo(app, p.name, datos, { appVersion: version, tipo: p.tipo || "preset" }) : { ...v.archivo, coleccion: undefined, nombre: p.name, datos, appVersion: version };
+      let r;
+      try { r = await T.pide("guardar", { preset: archivo, base }); }
+      catch (e) {
+        if (e.estado === 401) await caducada();
+        if (!red(e)) throw e;
+        const x = enEsteEquipo({ ...p, data: datos }); return { id: x.id, name: x.name, aviso: "Sin conexión: guardado en este equipo. Súbelo cuando vuelva la red." };
+      }
+      if (v && v.grupo === "local") { guardaLocales(locales().filter((x) => x.id !== p.id)); vistos.delete(p.id); pinta(); }
+      const name = r.hecho === "conflicto" ? p.name + " (otra versión)" : p.name;
+      vistos.set(r.id, { grupo: "mio", archivo: { ...archivo, id: r.id, rev: r.rev, nombre: name } });
+      return { id: r.id, name, aviso: r.hecho === "conflicto" ? "Este preset cambió en otro equipo: se han guardado los dos" : r.hecho === "copia" ? "Guardado como copia tuya" : "Guardado en la nube" };
+    }
+    async function mia(id, accion, d) { try { return await T.pide(accion, d); } catch (e) { if (e.estado === 401) await caducada(); throw e; } }
+    async function renombrar(id, nombre) {
+      const v = vistos.get(id); if (!v || v.grupo === "compartido") throw new Error("Los compartidos no se cambian desde aquí");
+      if (v.grupo === "local") { enEsteEquipo({ ...v.archivo, name: nombre }); return; }
+      const r = await mia(id, "editar", { id, nombre, etiquetas: v.archivo.etiquetas, notas: v.archivo.notas });
+      v.archivo = { ...v.archivo, nombre, rev: r.rev };
+    }
+    async function borrar(id) {
+      const v = vistos.get(id); if (!v || v.grupo === "compartido") throw new Error("Los compartidos no se borran desde aquí");
+      if (v.grupo === "local") guardaLocales(locales().filter((x) => x.id !== id)); else await mia(id, "borrar", { ids: [id] });
+      vistos.delete(id); pinta();
+    }
+    // ids en el orden en que se ven; solo cuentan los míos
+    const ordenar = (ids) => mia(null, "ordenar", { app, ids: ids.filter((id) => vistos.get(id)?.grupo === "mio").reverse() });
+    async function subir() {
+      let n = 0; const l = locales();
+      try { for (const x of l) { vistos.set(x.id, { grupo: "local", archivo: x }); const r = await guardar({ id: x.id, name: x.name, data: x.data, tipo: x.tipo }); if (r.aviso.startsWith("Sin conexión")) break; n++; } } catch (e) { await alCambiar(); nota = e.message; return pinta(); }
+      await alCambiar(); nota = n === l.length ? "Subidos a la nube: " + n : "Sin conexión: quedan " + (l.length - n) + " por subir"; pinta();
+    }
+
+    // ── entrar y salir ──
+    const barra = h("div.osc-nube"), error = h("p.osc-nube-error", { role: "alert" });
+    const eCorreo = h("input", { type: "email", name: "correo", autocomplete: "username", required: true }), eClave = h("input", { type: "password", name: "clave", autocomplete: "current-password", required: true });
+    const bEntrar = h("button.osc-nube-fuerte", { type: "submit", textContent: "Entrar" }), bNo = h("button", { type: "button", textContent: "Cancelar", onclick: () => dlg.close() });
+    const bSin = h("button", { type: "button", textContent: "Seguir sin nube", hidden: true, onclick: () => { sinNube = true; dlg.close(); pinta(); alCambiar(); } });
+    const form = h("form", {}, h("h2", { textContent: "Entrar" }), h("p", { textContent: publico ? "Con tu usuario ves y guardas tus presets en la nube." : "Esta app guarda proyectos con datos de clientes. Entra con tu usuario." }),
+      h("label", {}, "Correo", eCorreo), h("label", {}, "Contraseña", eClave), error, h("div.osc-nube-botones", {}, bSin, publico ? bNo : null, bEntrar));
+    const dlg = h("dialog.osc-nube-dlg", { ariaLabel: "Entrar en la nube" }, form);
+    dlg.addEventListener("cancel", (e) => { if (!publico) e.preventDefault(); });
+    for (const ev of ["keydown", "keyup", "keypress"]) dlg.addEventListener(ev, (e) => { if (e.key !== "Escape" || !publico) e.stopPropagation(); if (ev === "keydown" && e.key === "Escape" && !publico) e.preventDefault(); });   // las tools tienen atajos de una letra
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault(); bEntrar.disabled = true; error.textContent = "";
+      try { await T.entrar(eCorreo.value.trim(), eClave.value); mirado = null; await mirar(); sinNube = false; eClave.value = ""; dlg.close(); pinta(); alCambiar(); }
+      catch (x) { error.textContent = x.message; bSin.hidden = publico || !red(x); }
+      bEntrar.disabled = false;
+    });
+    function pedirEntrar() {
+      if (dlg.open) return;
+      const s = getComputedStyle(document.body), nada = /^(transparent|rgba\(0, 0, 0, 0\))$/, f = [s.backgroundColor, getComputedStyle(document.documentElement).backgroundColor].find((x) => !nada.test(x));
+      dlg.style.background = f || "Canvas"; dlg.style.color = s.color; if (!dlg.isConnected) document.body.append(dlg);
+      error.textContent = ""; bSin.hidden = true; dlg.showModal(); (eCorreo.value ? eClave : eCorreo).focus();
+    }
+    async function caducada() { mirado = null; await mirar(); pinta(); if (!correo && !publico && !sinNube) pedirEntrar(); }
+    async function salir() { bloquea(true); await T.salir().catch(() => {}); poner(COPIA, null); correo = null; mirado = null; vistos.clear(); await alCambiar(); if (!publico) pedirEntrar(); }
+    const bloquea = (si) => barra.querySelectorAll("button").forEach((b) => { b.disabled = si; });
+    function pinta() {
+      const n = locales().length, b = (textContent, onclick) => h("button", { type: "button", textContent, onclick });
+      barra.replaceChildren(h("span", { textContent: correo || (publico ? "Sin usuario: presets compartidos" : "Sin usuario") }), correo ? b("Salir", salir) : b("Entrar", pedirEntrar),
+        ...(correo && n ? [b(`Subir a la nube (${n})`, () => { bloquea(true); subir(); })] : []), ...(nota ? [h("small", { textContent: nota })] : []));
+    }
+    const ancla = typeof antes === "string" ? document.querySelector(antes) : antes;
+    if (!document.getElementById("osc-nube-css")) document.head.append(h("style", { id: "osc-nube-css", textContent: CSS_NUBE }));
+    ancla.before(barra); pinta();
+    if (!publico) mirar().then(() => { if (!correo) pedirEntrar(); });
+    // Rótulo del grupo cuando cambia, para meterlo en la lista de cada tool
+    const rotulos = () => { let ya = null; return (p) => { const t = p.coleccion ? "Compartidos: " + p.coleccion : GRUPOS[p.grupo]; if (t === ya) return null; ya = t; return h("div.osc-nube-grupo", { textContent: t }); }; };
+    return { lista, guardar, renombrar, borrar, ordenar, rotulos, entrar: pedirEntrar, get correo() { return correo; }, get nota() { return nota; } };
+  };
+
+  // Hereda letra y color de cada tool, así vale para Paper y Dark
+  const linea = "color-mix(in srgb,currentColor 28%,transparent)";
+  const CSS_NUBE = `.osc-nube{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:6px 0;font-size:13px;line-height:1.35}
+.osc-nube span{flex:1 1 120px;min-width:0;overflow-wrap:anywhere}.osc-nube small{flex:1 0 100%;font-size:13px;opacity:.8}
+.osc-nube button,.osc-nube-dlg button{font:inherit;color:inherit;background:none;border:1px solid ${linea};border-radius:3px;padding:5px 10px;margin:0;width:auto;height:auto;cursor:pointer;text-transform:none;letter-spacing:0}
+.osc-nube button:hover,.osc-nube-dlg button:hover{border-color:currentColor}.osc-nube button:disabled,.osc-nube-dlg button:disabled{opacity:.5;cursor:default}
+.osc-nube-grupo{font-size:13px;font-weight:600;padding:8px 2px 4px;opacity:.8}
+.osc-nube-dlg{position:fixed;inset:0;margin:auto;width:min(360px,calc(100vw - 32px));height:max-content;max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;padding:22px;border:1px solid ${linea};border-radius:4px;font-size:15px;line-height:1.45}
+.osc-nube-dlg::backdrop{background:rgb(0 0 0/.55)}.osc-nube-dlg h2{font:inherit;font-size:20px;font-weight:700;margin:0 0 6px;color:inherit}.osc-nube-dlg p{margin:0 0 14px}
+.osc-nube-dlg label{display:block;margin:0 0 12px;font-size:14px;color:inherit}.osc-nube-dlg input{display:block;box-sizing:border-box;width:100%;height:42px;margin-top:4px;padding:9px 10px;font:inherit;font-size:16px;color:inherit;background:none;border:1px solid ${linea};border-radius:3px}
+.osc-nube-dlg input:focus-visible,.osc-nube-dlg button:focus-visible,.osc-nube button:focus-visible{outline:2px solid currentColor;outline-offset:1px}
+.osc-nube-dlg .osc-nube-error{min-height:1.45em;margin:0 0 8px;font-weight:600}.osc-nube-botones{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.osc-nube-dlg .osc-nube-fuerte{font-weight:700;border-color:currentColor}`;
+})();
+</script>
+<!-- nube:fin -->
+<style id="osc-kit">
+/* ═══ oscAVlab kit v1.0 · CSS ═══════════════════════════════════════════════
+   Fuente única: apps/kit/oscav-kit.css. No editar dentro de una app:
+   editar aquí y ejecutar `python3 kit/sync.py` para reinyectar en todas.
+   Tokens: design_handoff_m4l_devices/tokens.json (dark = INK, light = PAPER).
+   ──────────────────────────────────────────────────────────────────────── */
+:root,:root[data-mode="ink"]{
+  --osc-bg:#1a1915; --osc-head:#201f1a; --osc-panel:#26241f; --osc-panel2:#2d2b25; --osc-well:#141310;
+  --osc-fg:#f4f1ea; --osc-soft:#dcd8cf; --osc-mute:rgba(244,241,234,.52); --osc-faint:rgba(244,241,234,.30);
+  --osc-dim:rgba(244,241,234,.13); --osc-rule:rgba(244,241,234,.10); --osc-rule2:rgba(244,241,234,.18);
+  --osc-accent:#00b3a4; --osc-accent-soft:rgba(0,179,164,.16); --osc-accent-line:rgba(0,179,164,.45); --osc-on-accent:#0d0d0c;
+  --osc-shadow:0 8px 28px rgba(0,0,0,.45);
+  color-scheme:dark;
+}
+:root[data-mode="paper"]{
+  --osc-bg:#ece8df; --osc-head:#e4dfd4; --osc-panel:#f4f1ea; --osc-panel2:#f8f6f1; --osc-well:#e0dbcf;
+  --osc-fg:#0d0d0c; --osc-soft:#26241f; --osc-mute:#6f6b62; --osc-faint:rgba(13,13,12,.38);
+  --osc-dim:rgba(13,13,12,.13); --osc-rule:#cfcabf; --osc-rule2:#bdb7aa;
+  --osc-accent:#00a396; --osc-accent-soft:rgba(0,163,150,.14); --osc-accent-line:rgba(0,163,150,.5); --osc-on-accent:#f4f1ea;
+  --osc-shadow:0 8px 28px rgba(13,13,12,.16);
+  color-scheme:light;
+}
+:root{
+  /* Constantes de marca: no cambian con el modo */
+  --osc-paper:#f4f1ea; --osc-paper-soft:#ece8df; --osc-ink:#0d0d0c; --osc-ink-soft:#26241f;
+  --osc-turq:#00b3a4; --osc-turq-deep:#007a6f;
+  /* Paleta digital: sólo en controles, meters y datos */
+  --osc-yellow:#d4b45a; --osc-orange:#d9825b; --osc-violet:#9b8fd6; --osc-blue:#8fb4d9; --osc-red:#d8634e;
+  --osc-mute-on:#e8b48a; --osc-solo-on:#9cc3e6;
+  --osc-data1:#00b3a4; --osc-data2:#d9825b; --osc-data3:#9b8fd6; --osc-data4:#d4b45a;
+  --osc-sans:'Roboto','Helvetica Neue',Arial,sans-serif;
+  --osc-mono:'Roboto Mono',ui-monospace,Menlo,Consolas,monospace;
+  --osc-hdr-h:40px; --osc-foot-h:24px; --osc-r:2px; --osc-gap:6px;
+}
+
+/* ── base ── */
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body.osc{background:var(--osc-bg);color:var(--osc-fg);font-family:var(--osc-sans);font-size:12px;line-height:1.4;
+  -webkit-font-smoothing:antialiased;min-height:100vh;display:flex;flex-direction:column}
+body.osc.osc-fixed{height:100vh;overflow:hidden}
+:where(.osc) :where(button,input,select,textarea){font-family:inherit;font-size:11px;color:var(--osc-fg)}
+.osc :focus-visible{outline:1px solid var(--osc-accent);outline-offset:1px}
+.osc ::selection{background:var(--osc-accent-soft)}
+.osc ::-webkit-scrollbar{width:8px;height:8px}
+.osc ::-webkit-scrollbar-track{background:transparent}
+.osc ::-webkit-scrollbar-thumb{background:var(--osc-dim);border-radius:4px}
+.osc [hidden]{display:none!important}
+
+/* ── tipografía ── */
+.osc-lbl{font-family:var(--osc-mono);font-size:9px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--osc-mute)}
+.osc-val{font-family:var(--osc-mono);font-size:10px;font-weight:500;color:var(--osc-soft);font-variant-numeric:tabular-nums}
+.osc-big{font-family:var(--osc-mono);font-size:16px;font-weight:500;font-variant-numeric:tabular-nums;color:var(--osc-fg)}
+.osc-hint{font-size:11px;color:var(--osc-mute);line-height:1.45}
+.osc-h{font-family:var(--osc-sans);font-weight:400;font-size:15px;margin:0;color:var(--osc-fg)}
+
+/* ── header ── */
+.osc-hdr{position:relative;z-index:20;flex:none;height:var(--osc-hdr-h);display:flex;align-items:center;gap:10px;padding:0 12px;
+  background:var(--osc-head);border-bottom:1px solid var(--osc-rule)}
+.osc-hdr .osc-wm{display:flex;align-items:center;color:var(--osc-fg);flex:none;text-decoration:none}
+.osc-hdr .osc-wm svg{height:15px;width:auto;display:block}
+.osc-hdr .osc-div{width:1px;height:16px;background:var(--osc-rule2);flex:none}
+.osc-hdr .osc-name{display:flex;align-items:baseline;gap:6px;white-space:nowrap;flex:none}
+.osc-hdr .osc-name b{font-family:var(--osc-sans);font-size:14px;font-weight:500;letter-spacing:.01em}
+.osc-hdr .osc-name i{font-style:normal;font-family:var(--osc-mono);font-size:9px;color:var(--osc-mute);letter-spacing:.04em}
+.osc-hdr .osc-slot{display:flex;align-items:center;gap:6px;min-width:0}
+.osc-hdr .osc-slot[data-slot="nav"]{flex:1;justify-content:center}
+.osc-hdr .osc-slot[data-slot="io"]{justify-content:flex-end}
+.osc-hdr select{max-width:150px}
+.osc-io-lbl{font-family:var(--osc-mono);font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--osc-mute)}
+
+/* ── layout ── */
+.osc-app{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:var(--osc-cols,280px minmax(0,1fr) 300px)}
+.osc-col{min-width:0;min-height:0;overflow:auto;padding:var(--osc-gap);display:flex;flex-direction:column;gap:var(--osc-gap)}
+.osc-col+.osc-col{border-left:1px solid var(--osc-rule)}
+.osc-stack{flex:1;width:100%;max-width:var(--osc-max,none);margin:0 auto;padding:var(--osc-gap) 10px;display:flex;flex-direction:column;gap:var(--osc-gap)}
+.osc-row{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.osc-row>.grow,.osc .grow{flex:1;min-width:0}
+.osc-grid2{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+
+/* ── módulo ── */
+.osc-mod{background:var(--osc-panel);border:1px solid var(--osc-rule);padding:6px 7px;display:flex;flex-direction:column;gap:5px;min-width:0}
+.osc-mod-h{display:flex;align-items:center;gap:6px;min-height:14px}
+.osc-mod-h::before{content:"";width:3px;height:8px;background:var(--osc-mod-accent,var(--osc-accent));flex:none}
+.osc-mod-h>.osc-lbl:first-of-type{color:var(--osc-soft)}
+.osc-mod-h>.end{margin-left:auto;display:flex;align-items:center;gap:4px}
+.osc-mod.flat{background:transparent;border-color:transparent;padding-left:0;padding-right:0}
+
+/* ── controles ── */
+.osc-btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;height:22px;padding:0 9px;
+  background:var(--osc-well);border:1px solid var(--osc-rule2);border-radius:var(--osc-r);color:var(--osc-soft);cursor:pointer;
+  font-family:var(--osc-mono);font-size:9.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;user-select:none}
+.osc-btn:hover{border-color:var(--osc-mute);color:var(--osc-fg)}
+.osc-btn.on,.osc-btn.active,.osc-btn[aria-pressed="true"]{background:var(--osc-accent);border-color:var(--osc-accent);color:var(--osc-on-accent)}
+.osc-btn.primary{background:var(--osc-fg);border-color:var(--osc-fg);color:var(--osc-bg)}
+.osc-btn.primary:hover{background:var(--osc-accent);border-color:var(--osc-accent);color:var(--osc-on-accent)}
+.osc-btn.danger:hover{border-color:var(--osc-red);color:var(--osc-red)}
+.osc-btn.mute.on,.osc-btn.mute.active{background:var(--osc-mute-on);border-color:var(--osc-mute-on);color:var(--osc-ink)}
+.osc-btn.solo.on,.osc-btn.solo.active{background:var(--osc-solo-on);border-color:var(--osc-solo-on);color:var(--osc-ink)}
+.osc-btn.sm{height:18px;padding:0 6px;font-size:8.5px}
+.osc-btn.xs{height:15px;padding:0 4px;font-size:8px}
+.osc-btn.lg{height:28px;padding:0 14px;font-size:10.5px}
+.osc-btn.wide{width:100%}
+.osc-btn:disabled{opacity:.4;cursor:default}
+.osc-btn.icon{padding:0;width:22px}
+.osc-seg{display:inline-flex;gap:2px;flex-wrap:wrap}
+.osc-play{width:30px;height:24px;padding:0}
+.osc-play svg{width:10px;height:10px;fill:currentColor}
+
+:where(.osc) :where(input[type=text],input[type=number],input[type=date],input[type=datetime-local],input[type=time],
+input[type=search],input[type=password],input:not([type]),select,textarea){
+  height:22px;padding:0 6px;background:var(--osc-well);border:1px solid var(--osc-rule2);border-radius:var(--osc-r);
+  color:var(--osc-fg);font-family:var(--osc-mono);font-size:10.5px;outline:none;min-width:0;max-width:100%}
+.osc :where(textarea){height:auto;min-height:56px;padding:5px 6px;line-height:1.45;resize:vertical;font-family:var(--osc-sans);font-size:11.5px}
+.osc :where(select){padding-right:18px;cursor:pointer;appearance:none;-webkit-appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--osc-mute) 50%),linear-gradient(135deg,var(--osc-mute) 50%,transparent 50%);
+  background-position:calc(100% - 9px) 50%,calc(100% - 5px) 50%;background-size:4px 4px;background-repeat:no-repeat}
+.osc select option{background:var(--osc-panel);color:var(--osc-fg)}
+.osc input:focus,.osc select:focus,.osc textarea:focus{border-color:var(--osc-accent-line)}
+.osc input[type=number]{-moz-appearance:textfield;text-align:right;font-variant-numeric:tabular-nums}
+.osc input[type=number]::-webkit-inner-spin-button,.osc input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.osc input::placeholder,.osc textarea::placeholder{color:var(--osc-faint)}
+.osc input[type=date]::-webkit-calendar-picker-indicator,.osc input[type=datetime-local]::-webkit-calendar-picker-indicator{opacity:.5;cursor:pointer}
+:root[data-mode="ink"] .osc input[type=date]::-webkit-calendar-picker-indicator,:root[data-mode="ink"] .osc input[type=datetime-local]::-webkit-calendar-picker-indicator{filter:invert(1)}
+
+.osc input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;height:16px;margin:0;cursor:pointer;min-width:40px}
+.osc input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--osc-dim)}
+.osc input[type=range]::-moz-range-track{height:2px;background:var(--osc-dim)}
+.osc input[type=range]::-moz-range-progress{height:2px;background:var(--osc-accent)}
+.osc input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:8px;height:12px;margin-top:-5px;border-radius:1px;background:var(--osc-fg);border:0}
+.osc input[type=range]::-moz-range-thumb{width:8px;height:12px;border-radius:1px;background:var(--osc-fg);border:0}
+.osc input[type=range]:hover::-webkit-slider-thumb{background:var(--osc-accent)}
+.osc input[type=range]:disabled{opacity:.4}
+
+.osc input[type=checkbox],.osc input[type=radio]{-webkit-appearance:none;appearance:none;width:12px;height:12px;margin:0;flex:none;
+  border:1px solid var(--osc-rule2);background:var(--osc-well);border-radius:1px;display:inline-grid;place-content:center;cursor:pointer;vertical-align:-2px}
+.osc input[type=radio]{border-radius:50%}
+.osc input[type=checkbox]:checked,.osc input[type=radio]:checked{border-color:var(--osc-accent);background:var(--osc-accent)}
+.osc input[type=checkbox]:checked::after{content:"";width:6px;height:3px;border:solid var(--osc-on-accent);border-width:0 0 1.5px 1.5px;transform:translateY(-1px) rotate(-45deg)}
+.osc-chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;color:var(--osc-soft);user-select:none}
+
+.osc-field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.osc-field>span:first-child,.osc-field>.osc-lbl{font-family:var(--osc-mono);font-size:8.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--osc-mute)}
+.osc-param{display:grid;grid-template-columns:var(--osc-param-cols,72px minmax(0,1fr) 44px);align-items:center;gap:6px}
+.osc-param>span:first-child{font-size:10.5px;color:var(--osc-soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.osc-param>output,.osc-param>.osc-val{text-align:right}
+
+.osc-led{width:6px;height:6px;border-radius:1px;background:var(--osc-dim);flex:none;display:inline-block}
+.osc-led.on{background:var(--osc-accent);box-shadow:0 0 4px var(--osc-accent)}
+.osc-led.tx{background:var(--osc-accent);box-shadow:0 0 5px var(--osc-accent)}
+.osc-led.rx{background:var(--osc-yellow);box-shadow:0 0 5px var(--osc-yellow)}
+.osc-led.err{background:var(--osc-red)}
+.osc-led.ext{background:var(--osc-orange);box-shadow:0 0 4px var(--osc-orange)}
+
+.osc-tag{display:inline-flex;align-items:center;height:16px;padding:0 5px;border:1px solid var(--osc-rule2);border-radius:var(--osc-r);
+  font-family:var(--osc-mono);font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--osc-mute);white-space:nowrap}
+.osc-tag.on{border-color:var(--osc-accent-line);color:var(--osc-accent)}
+
+.osc-steps{display:flex;flex-wrap:wrap;gap:2px}
+.osc-step{width:11px;height:11px;background:var(--osc-well);border:1px solid var(--osc-rule2);flex:none}
+.osc-step.on{background:var(--osc-step-c,var(--osc-accent));border-color:var(--osc-step-c,var(--osc-accent))}
+.osc-step.cur{outline:1px solid var(--osc-fg);outline-offset:0}
+
+.osc-meter{display:flex;flex-direction:column-reverse;gap:1px;width:6px}
+.osc-meter>i{height:3px;background:var(--osc-dim)}
+
+.osc-well{background:var(--osc-well);border:1px solid var(--osc-rule)}
+.osc-empty{display:flex;align-items:center;justify-content:center;flex:1;color:var(--osc-faint);font-size:13px;font-weight:300}
+.osc-sep{width:1px;align-self:stretch;background:var(--osc-rule);flex:none}
+.osc-rule{height:1px;background:var(--osc-rule);border:0;margin:2px 0}
+.osc-ok{color:var(--osc-accent)} .osc-err{color:var(--osc-orange)}
+
+details.osc-fold{background:var(--osc-panel);border:1px solid var(--osc-rule)}
+details.osc-fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:6px;padding:6px 7px;user-select:none}
+details.osc-fold>summary::-webkit-details-marker{display:none}
+details.osc-fold>summary::before{content:"";width:0;height:0;border:3.5px solid transparent;border-left:5px solid var(--osc-mute);margin-right:1px;transition:transform .12s}
+details.osc-fold[open]>summary::before{transform:translateX(2px) rotate(90deg)}
+details.osc-fold>.osc-fold-body{padding:2px 7px 8px;display:flex;flex-direction:column;gap:6px}
+
+/* ── footer ── */
+.osc-foot{flex:none;height:var(--osc-foot-h);display:flex;align-items:center;gap:14px;padding:0 12px;background:var(--osc-head);
+  border-top:1px solid var(--osc-rule);font-family:var(--osc-mono);font-size:8.5px;letter-spacing:.06em;color:var(--osc-mute);white-space:nowrap;overflow:hidden}
+.osc-foot .osc-status{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.osc-foot .osc-status.err{color:var(--osc-orange)} .osc-foot .osc-status.ok{color:var(--osc-accent)}
+.osc-foot kbd{font-family:var(--osc-mono);font-size:8px;padding:0 4px;border:1px solid var(--osc-rule2);border-radius:1px;color:var(--osc-soft);margin-right:3px}
+.osc-foot .osc-mark{height:11px;width:auto;color:var(--osc-fg);display:block}
+
+/* ── modo de exportación: siempre PAPER, sin chrome ── */
+@media print{
+  :root{--osc-bg:#ece8df;--osc-panel:#f4f1ea;--osc-fg:#0d0d0c;--osc-soft:#26241f;--osc-mute:#6f6b62;--osc-rule:#cfcabf;--osc-well:#e0dbcf}
+  .osc-hdr,.osc-foot,.osc-noprint{display:none!important}
+  body.osc.osc-fixed{height:auto;overflow:visible}
+}
+@media (max-width:900px){
+  .osc-app{grid-template-columns:1fr!important}
+  .osc-col+.osc-col{border-left:0;border-top:1px solid var(--osc-rule)}
+  body.osc.osc-fixed{height:auto;overflow:auto}
+  .osc-hdr{height:auto;min-height:var(--osc-hdr-h);flex-wrap:wrap;padding:6px 10px}
+}
+@media (prefers-reduced-motion:reduce){.osc *{transition:none!important}}
+/* ═══ fin oscAVlab kit CSS ═══ */
+</style>
+<script id="osc-kit-js">
+/* ═══ oscAVlab kit v1.0 · JS ════════════════════════════════════════════════
+   Fuente única: apps/kit/oscav-kit.js (reinyectar con `python3 kit/sync.py`).
+   Sólo presentación: modo INK/PAPER, lectura de tokens para canvas y año del pie.
+   No toca MIDI, audio, presets ni lógica de ninguna app.
+   ──────────────────────────────────────────────────────────────────────── */
+(function(){
+  'use strict';
+  var root=document.documentElement;
+  var listeners=[];
+  var cache={};
+  var OSC={
+    version:'1.0',
+    /** Modo actual: 'ink' | 'paper'. No se guarda entre sesiones (norma de marca). */
+    mode:function(){return root.getAttribute('data-mode')==='paper'?'paper':'ink'},
+    setMode:function(m){
+      m=m==='paper'?'paper':'ink';
+      root.setAttribute('data-mode',m);cache={};
+      var b=document.querySelectorAll('[data-osc-mode]');
+      for(var i=0;i<b.length;i++)b[i].setAttribute('aria-pressed',String(b[i].getAttribute('data-osc-mode')===m));
+      for(var j=0;j<listeners.length;j++){try{listeners[j](m)}catch(e){console.error(e)}}
+      try{window.dispatchEvent(new CustomEvent('osc:mode',{detail:m}))}catch(e){}
+    },
+    toggleMode:function(){OSC.setMode(OSC.mode()==='ink'?'paper':'ink')},
+    /** Llama a fn(modo) cada vez que cambia el modo (para repintar canvas). */
+    onMode:function(fn){listeners.push(fn)},
+    /** Valor de un token del kit: OSC.color('fg') → '#f4f1ea'. */
+    color:function(name){
+      if(cache[name])return cache[name];
+      var v=getComputedStyle(root).getPropertyValue('--osc-'+name).trim();
+      return cache[name]=v||'#888';
+    },
+    /** Token con alfa (sólo para tokens hex): OSC.alpha('fg',.3). */
+    alpha:function(name,a){
+      var c=OSC.color(name),m=/^#([0-9a-f]{6})$/i.exec(c);
+      if(!m)return c;
+      var n=parseInt(m[1],16);return 'rgba('+(n>>16&255)+','+(n>>8&255)+','+(n&255)+','+a+')';
+    },
+    /** Ejecuta fn con la interfaz en PAPER (exports) y restaura el modo. */
+    paper:function(fn){
+      var prev=OSC.mode();OSC.setMode('paper');
+      try{return fn()}finally{OSC.setMode(prev)}
+    }
+  };
+  window.OSC=OSC;
+  function wire(){
+    var b=document.querySelectorAll('[data-osc-mode]');
+    for(var i=0;i<b.length;i++)b[i].addEventListener('click',function(e){OSC.setMode(e.currentTarget.getAttribute('data-osc-mode'))});
+    OSC.setMode(root.getAttribute('data-mode')||'ink');
+  }
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wire);else wire();
+})();
+/* ═══ fin oscAVlab kit JS ═══ */
+</script>
+<style id="app-css">
+/* ── Astral · estilos propios (sobre el kit) ── */
+:root{--bg:var(--osc-bg);--bg2:var(--osc-panel);--bg3:var(--osc-panel2);--border:var(--osc-rule);--border2:var(--osc-rule2);
+  --text:var(--osc-fg);--text2:var(--osc-soft);--text3:var(--osc-mute);--text4:var(--osc-faint);
+  --accent:var(--osc-accent);--accent-bg:var(--osc-accent-soft);--accent-border:var(--osc-accent-line);--danger:var(--osc-red);--clock:var(--osc-yellow);
+  --osc-cols:290px minmax(0,1fr) 340px}
 .row{display:flex;gap:4px}
-.label{display:block;font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:0.16em;margin-bottom:3px;font-weight:500}
-input[type="number"],input[type="text"],input[type="datetime-local"]{padding:3px 4px;font-size:11px}
-input[type="range"]{accent-color:var(--accent)}
-::-webkit-scrollbar{width:8px;height:8px}
-::-webkit-scrollbar-thumb{background:var(--border2);border-radius:4px}
+.label{display:block;font-family:var(--osc-mono);font-size:9px;color:var(--osc-mute);text-transform:uppercase;letter-spacing:.14em;margin-bottom:3px;font-weight:500}
 
-#header{height:58px;flex-shrink:0;display:flex;align-items:center;gap:10px;padding:5px 14px;border-bottom:1px solid var(--border);background:var(--bg2)}
-.brand-mark{display:flex;align-items:baseline;flex-shrink:0;padding-right:10px;border-right:1px solid var(--border2);font-family:'Roboto',sans-serif;font-size:15px;letter-spacing:-0.025em;line-height:1}
-.brand-mark .bm-text{color:rgba(244,241,234,0.65);font-weight:300}
-.brand-mark .bm-block{display:inline-flex;transform:translateY(3.75px);margin-left:1.13px;margin-right:0.53px}
-#header h1{font-family:'Roboto',sans-serif;font-size:15px;font-weight:500;letter-spacing:0.5px;color:var(--text);white-space:nowrap}
-
-#app{display:flex;height:calc(100% - 38px)}
-#panel-left{width:290px;flex-shrink:0;border-right:1px solid var(--border);padding:10px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
-#panel-center{flex:1;display:flex;flex-direction:column;padding:14px;overflow:hidden;background:radial-gradient(ellipse at center,#121210 0%,#0D0D0C 70%)}
-#wheel-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+#app{display:grid}
+#panel-left .section{margin:0}
+#panel-center{padding:10px;overflow:hidden;background:radial-gradient(ellipse at center,var(--osc-panel) 0%,var(--osc-bg) 70%)}
+#wheel-wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;position:relative}
+#wheel-wrap svg text{font-family:var(--osc-sans)}
 #rta-wrap{flex:0 0 26%;min-height:100px;display:flex;flex-direction:column;margin-top:8px}
-#rta-canvas{flex:1;width:100%;min-height:0;display:block;border:1px solid var(--border);border-radius:4px}
+#rta-canvas{flex:1;width:100%;min-height:0;display:block;border:1px solid var(--osc-rule)}
 .opacity-row{display:flex;align-items:center;gap:5px}
 .opacity-row input[type="range"]{width:70px}
-.search-results{background:var(--bg2);border:1px solid var(--border2);border-radius:3px;margin-top:2px;overflow:hidden;position:relative;z-index:10}
-.search-result{padding:4px 8px;cursor:pointer;font-size:11px;border-bottom:1px solid var(--border);color:#B0AFA8}
-.search-result:hover{background:var(--bg3)}
-#panel-right{width:340px;flex-shrink:0;border-left:1px solid var(--border);display:flex;flex-direction:column}
-#bodies-list{flex:1;overflow-y:auto;padding:8px}
+.search-results{background:var(--osc-panel);border:1px solid var(--osc-rule2);margin-top:2px;overflow:hidden;position:relative;z-index:10;box-shadow:var(--osc-shadow)}
+.search-result{padding:4px 8px;cursor:pointer;font-size:11px;border-bottom:1px solid var(--osc-rule);color:var(--osc-soft)}
+.search-result:hover{background:var(--osc-accent-soft)}
+#panel-right{padding:0;gap:0}
+#panel-right>.osc-mod-h{padding:6px 7px;border-bottom:1px solid var(--osc-rule);flex:none}
+#bodies-list{flex:1;overflow-y:auto;padding:6px}
 
-.section{border-top:1px solid var(--border);padding-top:8px}
-.section:first-child{border-top:none;padding-top:0}
-
-.body-card{background:var(--bg2);border:1px solid var(--border);border-radius:5px;padding:8px;margin-bottom:8px}
-.body-card.disabled{opacity:0.45}
+.body-card{background:var(--osc-panel);border:1px solid var(--osc-rule);padding:6px 7px;margin-bottom:6px}
+.body-card.disabled{opacity:.45}
 .body-hdr{display:flex;align-items:center;gap:6px;margin-bottom:6px}
-.body-glyph{font-size:15px;line-height:1;flex-shrink:0;width:16px;text-align:center;font-family:'Roboto',sans-serif}
+.body-glyph{font-size:15px;line-height:1;flex-shrink:0;width:16px;text-align:center;font-family:var(--osc-sans)}
 .body-name{font-size:11px;font-weight:500;flex:1}
-.body-pos{font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text3)}
-.ctrl-row{display:flex;align-items:center;gap:4px;margin-bottom:4px;flex-wrap:wrap}
-.ctrl-row .lbl{font-size:9px;color:var(--text3);min-width:38px}
+.body-pos{font-family:var(--osc-mono);font-size:9px;color:var(--osc-mute)}
+.ctrl-row{display:flex;align-items:center;gap:3px;margin-bottom:4px;flex-wrap:wrap}
+.ctrl-row .lbl{font-size:9px;color:var(--osc-mute);min-width:38px}
 
-#wheel-wrap{position:relative}
-#midi-monitor{display:none;flex-wrap:wrap;gap:4px;padding:6px 10px;border-top:1px solid var(--border);background:var(--bg2);max-height:70px;overflow-y:auto}
-.midi-tag{font-family:'Roboto Mono',monospace;font-size:9px;padding:2px 5px;background:var(--bg3);border-radius:3px;color:var(--text2);white-space:nowrap}
-
+#midi-monitor{display:none;flex-wrap:wrap;gap:4px;padding:5px 10px;border-top:1px solid var(--osc-rule);background:var(--osc-head);max-height:70px;overflow-y:auto;flex:none}
+.midi-tag{font-family:var(--osc-mono);font-size:9px;padding:2px 5px;background:var(--osc-well);border:1px solid var(--osc-rule);color:var(--osc-soft);white-space:nowrap}
 .minimap{display:none}
-.preset-item{display:flex;align-items:center;gap:3px;padding:3px 6px;background:var(--bg2);border:1px solid var(--border2);border-radius:3px;margin-bottom:2px;cursor:pointer;font-size:10px}
-.preset-item:hover{border-color:var(--accent-border)}
-.preset-item .preset-del{font-size:10px;color:var(--text4);cursor:pointer;margin-left:auto;padding:0 3px}
-.preset-item .preset-del:hover{color:var(--danger)}
+.preset-item{display:flex;align-items:center;gap:3px;padding:4px 6px;border:1px solid var(--osc-rule);border-top:0;cursor:pointer;font-size:11px;background:var(--osc-well)}
+.preset-item:first-child{border-top:1px solid var(--osc-rule)}
+.preset-item:hover{background:var(--osc-accent-soft)}
+.preset-item .preset-del{font-size:10px;color:var(--osc-faint);cursor:pointer;margin-left:auto;padding:0 3px}
+.preset-item .preset-del:hover{color:var(--osc-red)}
 </style>
 </head>
-<body>
-<div id="header">
-<div class="brand-mark" title="oscAVlab">
-<span class="bm-text">osc</span><span class="bm-block"><svg width="15.75" height="10.5" viewBox="0 -5.25 15.75 10.5" xmlns="http://www.w3.org/2000/svg" style="display:block;overflow:visible">
-<path d="M 1.89 -4.725 L 0.525 -4.725 L 0.525 4.725 L 1.89 4.725" fill="none" stroke="#F4F1EA" stroke-width="1.05" stroke-linejoin="miter" stroke-linecap="square"/>
-<path d="M 13.86 -4.725 L 15.225 -4.725 L 15.225 4.725 L 13.86 4.725" fill="none" stroke="#F4F1EA" stroke-width="1.05" stroke-linejoin="miter" stroke-linecap="square"/>
-<path d="M 3.15 0 L 5.5125 -3.36 L 7.875 0 L 10.2375 3.36 L 12.6 0" fill="none" stroke="#00B3A4" stroke-width="1.05" stroke-linejoin="miter" stroke-linecap="square"/>
-</svg></span><span class="bm-text">lab</span>
-</div>
-<h1>Astral <span style="font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text4);font-weight:400;letter-spacing:0.04em;vertical-align:middle">v1.09</span></h1>
-<div style="margin-left:auto;display:flex;align-items:center;gap:6px">
-<button class="btn-sm" id="play-btn" disabled>▶ Play</button>
-<button class="btn-sm" id="stop-btn" disabled>■ Stop</button>
-</div>
-</div>
+<body class="osc osc-fixed">
+<header class="osc-hdr">
+  <span class="osc-wm" title="oscAVlab"><svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="oscAVlab" viewBox="-20 -162.1875 838.1015625 231.015625"><path d="M8.789-52.051L8.789-54.395Q8.789-69.629 14.697-81.836Q20.605-94.043 31.396-100.830Q42.188-107.617 55.859-107.617L55.859-107.617Q76.953-107.617 90.039-92.822Q103.125-78.027 103.125-53.613L103.125-53.613L103.125-51.172Q103.125-35.840 97.217-23.584Q91.309-11.328 80.566-4.688Q69.824 1.953 56.055 1.953L56.055 1.953Q35.059 1.953 21.924-12.842Q8.789-27.637 8.789-52.051L8.789-52.051ZM20.508-53.320L20.508-51.172Q20.508-32.227 30.322-20.068Q40.137-7.910 56.055-7.910L56.055-7.910Q71.875-7.910 81.689-20.068Q91.504-32.227 91.504-52.148L91.504-52.148L91.504-54.395Q91.504-66.504 87.012-76.563Q82.520-86.621 74.414-92.139Q66.309-97.656 55.859-97.656L55.859-97.656Q40.234-97.656 30.371-85.400Q20.508-73.145 20.508-53.320L20.508-53.320Z M185.527-26.855L185.527-26.855Q185.527-35.547 178.545-40.820Q171.563-46.094 157.500-49.072Q143.438-52.051 135.674-55.908Q127.910-59.766 124.150-65.332Q120.391-70.898 120.391-78.809L120.391-78.809Q120.391-91.309 130.840-99.463Q141.289-107.617 157.598-107.617L157.598-107.617Q175.273-107.617 185.967-98.877Q196.660-90.137 196.660-76.074L196.660-76.074L184.941-76.074Q184.941-85.352 177.178-91.504Q169.414-97.656 157.598-97.656L157.598-97.656Q146.074-97.656 139.092-92.529Q132.109-87.402 132.109-79.199L132.109-79.199Q132.109-71.289 137.920-66.943Q143.730-62.598 159.111-58.984Q174.492-55.371 182.158-51.270Q189.824-47.168 193.535-41.406Q197.246-35.645 197.246-27.441L197.246-27.441Q197.246-14.063 186.455-6.055Q175.664 1.953 158.281 1.953L158.281 1.953Q139.824 1.953 128.350-6.982Q116.875-15.918 116.875-29.590L116.875-29.590L128.594-29.590Q129.277-19.336 137.236-13.623Q145.195-7.910 158.281-7.910L158.281-7.910Q170.488-7.910 178.008-13.281Q185.527-18.652 185.527-26.855Z M257.578-7.910L257.578-7.910Q269.785-7.910 278.037-14.795Q286.289-21.680 286.973-32.617L286.973-32.617L298.203-32.617Q297.715-22.949 292.148-14.990Q286.582-7.031 277.354-2.539Q268.125 1.953 257.578 1.953L257.578 1.953Q236.777 1.953 224.619-12.500Q212.461-26.953 212.461-51.367L212.461-51.367L212.461-54.883Q212.461-70.508 217.930-82.520Q223.398-94.531 233.604-101.074Q243.809-107.617 257.480-107.617L257.480-107.617Q274.863-107.617 286.143-97.266Q297.422-86.914 298.203-70.020L298.203-70.020L286.973-70.020Q286.191-82.422 278.037-90.039Q269.883-97.656 257.480-97.656L257.480-97.656Q241.660-97.656 232.920-86.230Q224.180-74.805 224.180-54.199L224.180-54.199L224.180-50.781Q224.180-30.566 232.920-19.238Q241.660-7.910 257.578-7.910Z" fill="currentColor"></path><path d="M 346.50859375 -120.9 L 330.40859375 -120.9 L 330.40859375 0.8999999999999986 L 346.50859375 0.8999999999999986" fill="none" stroke="currentColor" stroke-width="18.2" stroke-linejoin="miter" stroke-linecap="square"></path><path d="M 513.10859375 -120.9 L 529.20859375 -120.9 L 529.20859375 0.8999999999999986 L 513.10859375 0.8999999999999986" fill="none" stroke="currentColor" stroke-width="18.2" stroke-linejoin="miter" stroke-linecap="square"></path><path d="M 352.10859375 -60 L 390.95859375000003 -107.6 L 429.80859375 -60 L 468.65859375 -12.399999999999999 L 507.50859375000005 -60" fill="none" stroke="#00b3a4" stroke-width="19.6" stroke-linejoin="miter" stroke-linecap="square"></path><path d="M573.629-150L573.629 0L561.910 0L561.910-150L573.629-150Z M679.566 0L667.066 0Q665.309-4.980 664.820-14.746L664.820-14.746Q658.668-6.738 649.146-2.393Q639.625 1.953 628.980 1.953L628.980 1.953Q613.746 1.953 604.322-6.543Q594.898-15.039 594.898-28.027L594.898-28.027Q594.898-43.457 607.740-52.441Q620.582-61.426 643.531-61.426L643.531-61.426L664.723-61.426L664.723-73.438Q664.723-84.766 657.740-91.260Q650.758-97.754 637.379-97.754L637.379-97.754Q625.172-97.754 617.164-91.504Q609.156-85.254 609.156-76.465L609.156-76.465L597.438-76.563Q597.438-89.160 609.156-98.389Q620.875-107.617 637.965-107.617L637.965-107.617Q655.641-107.617 665.846-98.779Q676.051-89.941 676.344-74.121L676.344-74.121L676.344-24.121Q676.344-8.789 679.566-1.172L679.566-1.172L679.566 0ZM630.348-8.398L630.348-8.398Q642.066-8.398 651.295-14.063Q660.523-19.727 664.723-29.199L664.723-29.199L664.723-52.441L643.824-52.441Q626.344-52.246 616.480-46.045Q606.617-39.844 606.617-29.004L606.617-29.004Q606.617-20.117 613.209-14.258Q619.801-8.398 630.348-8.398Z M787.555-53.516L787.555-51.758Q787.555-27.051 776.617-12.549Q765.680 1.953 747.223 1.953L747.223 1.953Q725.152 1.953 713.824-14.453L713.824-14.453L713.336 0L702.398 0L702.398-150L714.020-150L714.020-90.332Q725.152-107.617 747.027-107.617L747.027-107.617Q765.777-107.617 776.666-93.311Q787.555-79.004 787.555-53.516L787.555-53.516ZM775.836-53.809L775.836-53.809Q775.836-74.707 767.730-86.084Q759.625-97.461 744.879-97.461L744.879-97.461Q733.648-97.461 725.836-91.943Q718.023-86.426 714.020-75.781L714.020-75.781L714.020-28.125Q722.809-8.203 745.074-8.203L745.074-8.203Q759.527-8.203 767.682-19.629Q775.836-31.055 775.836-53.809Z" fill="currentColor"></path></svg></span>
+  <span class="osc-div"></span>
+  <span class="osc-name"><b>Astral</b><i>v1.12</i></span>
+  <div class="osc-slot" data-slot="nav"></div>
+  <div class="osc-slot" data-slot="io"></div>
+  <span class="osc-div"></span>
+  <div class="osc-seg" role="group" aria-label="Modo de color"><button type="button" class="osc-btn xs" data-osc-mode="ink" title="Modo INK">Ink</button><button type="button" class="osc-btn xs" data-osc-mode="paper" title="Modo PAPER">Paper</button></div>
+</header>
+<div id="app" class="osc-app">
+<div id="panel-left" class="osc-col">
 
-<div id="app">
-<div id="panel-left">
-
-<div class="section">
-<label class="label">Momento natal</label>
+<div class="section osc-mod">
+<div class="osc-mod-h"><span class="osc-lbl">Momento natal</span></div>
 <div class="row" style="margin-bottom:4px">
 <input type="datetime-local" id="natal-datetime" style="flex:1">
 </div>
 <div class="row" style="margin-bottom:2px;position:relative">
 <input type="text" id="city-input" placeholder="Ciudad..." value="Quito" style="flex:1">
-<button class="btn-sm" id="city-search-btn">Buscar</button>
+<button class="osc-btn sm btn-sm" id="city-search-btn">Buscar</button>
 <div id="city-search-results" style="position:absolute;top:100%;left:0;right:0;z-index:20"></div>
 </div>
 <div id="city-location-info" style="font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text3);margin-bottom:4px">Quito (-0.18, -78.47)</div>
@@ -106,15 +590,19 @@ input[type="range"]{accent-color:var(--accent)}
 </div>
 <div class="row" style="margin-bottom:4px;gap:3px">
 <span style="font-size:9px;color:var(--text3);align-self:center">Casas</span>
-<button class="btn-sm active" id="house-equal-btn" style="font-size:9px">Iguales</button>
-<button class="btn-sm" id="house-placidus-btn" style="font-size:9px">Placidus</button>
+<button class="osc-btn sm btn-sm active" id="house-equal-btn" style="font-size:9px">Iguales</button>
+<button class="osc-btn sm btn-sm" id="house-placidus-btn" style="font-size:9px">Placidus</button>
 </div>
-<button class="btn" id="calc-btn" style="width:100%">Calcular carta</button>
+<button class="osc-btn primary btn" id="calc-btn" style="width:100%">Calcular carta</button>
+<div class="row" style="margin-top:4px">
+<button class="osc-btn sm btn-sm" id="play-btn" style="flex:1" disabled>▶ Play</button>
+<button class="osc-btn sm btn-sm" id="stop-btn" style="flex:1" disabled>■ Stop</button>
+</div>
 <div id="asc-mc-info" style="font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text3);margin-top:4px"></div>
 </div>
 
-<div class="section">
-<label class="label">Envolvente (ambient)</label>
+<div class="section osc-mod">
+<div class="osc-mod-h"><span class="osc-lbl">Envolvente (ambient)</span></div>
 <div class="row" style="align-items:center;margin-bottom:4px;gap:4px">
 <span style="font-size:9px;color:var(--text3);min-width:44px">Attack</span>
 <input type="range" id="env-attack" min="0.05" max="3" step="0.05" value="0.8" style="flex:1">
@@ -127,18 +615,18 @@ input[type="range"]{accent-color:var(--accent)}
 </div>
 </div>
 
-<div class="section">
-<label class="label">EQ maestro</label>
+<div class="section osc-mod">
+<div class="osc-mod-h"><span class="osc-lbl">Mid Control</span></div>
 <div class="row" style="align-items:center;gap:4px">
 <span style="font-size:9px;color:var(--text3);min-width:70px">Medios 350Hz</span>
 <input type="range" id="mid-cut" min="-24" max="6" step="0.5" value="-6" style="flex:1">
 <span style="font-size:9px;color:var(--text3);min-width:34px;text-align:right" id="mid-cut-val">-6dB</span>
 </div>
-<div style="font-size:8px;color:var(--text4);margin-top:2px">Corta/realza la zona 160-800Hz típica de saturación en pads</div>
+<div style="font-size:8px;color:var(--text4);margin-top:2px">Corte quirúrgico centrado en 350Hz — no afecta graves (~100Hz)</div>
 </div>
 
-<div class="section">
-<label class="label">Altura de referencia</label>
+<div class="section osc-mod">
+<div class="osc-mod-h"><span class="osc-lbl">Altura de referencia</span></div>
 <div class="row" style="align-items:center;margin-bottom:6px">
 <span style="font-size:9px;color:var(--text3)">Raíz (natal)</span>
 <input type="number" id="root-hz" value="130.81" step="0.01" style="width:56px">
@@ -146,12 +634,12 @@ input[type="range"]{accent-color:var(--accent)}
 </div>
 <span style="font-size:9px;color:var(--text3);display:block;margin-bottom:3px">Escala natal</span>
 <div class="row" id="natal-scale-toggle" style="flex-wrap:wrap;gap:3px;margin-bottom:5px">
-<button class="btn-sm active" data-scale="free">Libre</button>
-<button class="btn-sm" data-scale="chromatic">Cromático</button>
-<button class="btn-sm" data-scale="pentatonic">Pentatónico</button>
-<button class="btn-sm" data-scale="diatonic">Diatónico</button>
-<button class="btn-sm" data-scale="auto">Auto (12 modos)</button>
-<button class="btn-sm" data-scale="just">Justa (no temperada)</button>
+<button class="osc-btn sm btn-sm active" data-scale="free">Libre</button>
+<button class="osc-btn sm btn-sm" data-scale="chromatic">Cromático</button>
+<button class="osc-btn sm btn-sm" data-scale="pentatonic">Pentatónico</button>
+<button class="osc-btn sm btn-sm" data-scale="diatonic">Diatónico</button>
+<button class="osc-btn sm btn-sm" data-scale="auto">Auto (12 modos)</button>
+<button class="osc-btn sm btn-sm" data-scale="just">Justa (no temperada)</button>
 </div>
 <div class="row" style="align-items:center;gap:4px">
 <span style="font-size:9px;color:var(--text3);min-width:70px">Consonancia</span>
@@ -160,10 +648,10 @@ input[type="range"]{accent-color:var(--accent)}
 </div>
 </div>
 
-<div class="section">
-<label class="label">Motor de audio (CV)</label>
+<div class="section osc-mod">
+<div class="osc-mod-h"><span class="osc-lbl">Motor de audio (CV)</span></div>
 <div class="row" style="margin-bottom:4px">
-<button class="btn-sm" id="cv-activate-btn" style="flex:1">Activar motor de audio</button>
+<button class="osc-btn sm btn-sm" id="cv-activate-btn" style="flex:1">Activar motor de audio</button>
 </div>
 <div class="row" style="margin-bottom:4px">
 <select id="cv-device-select" style="flex:1;font-size:9px" disabled><option value="">— activar primero —</option></select>
@@ -171,39 +659,39 @@ input[type="range"]{accent-color:var(--accent)}
 <div class="row" style="margin-bottom:4px;align-items:center;gap:4px">
 <span style="font-size:9px;color:var(--text3)">Canales</span>
 <input type="number" id="cv-channel-count" min="1" max="32" value="4" style="width:40px">
-<button class="btn-sm" id="cv-apply-channels-btn">Aplicar</button>
+<button class="osc-btn sm btn-sm" id="cv-apply-channels-btn">Aplicar</button>
 </div>
 <div style="font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text3)" id="cv-status">Motor inactivo</div>
 </div>
 
-<div class="section">
-<label class="label">MIDI</label>
+<div class="section osc-mod">
+<div class="osc-mod-h"><span class="osc-lbl">MIDI</span></div>
 <div class="row" style="margin-bottom:4px">
 <select id="midi-output-select" style="flex:1;font-size:9px"></select>
 </div>
 <div id="midi-status" style="font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text3)">Sin acceso MIDI</div>
 </div>
 
-<div class="section">
-<label class="label">Exportar</label>
-<button class="btn" id="export-wavetable-btn" style="width:100%" disabled>⬇ Wavetable del instante actual</button>
+<div class="section osc-mod">
+<div class="osc-mod-h"><span class="osc-lbl">Exportar</span></div>
+<button class="osc-btn btn" id="export-wavetable-btn" style="width:100%" disabled>⬇ Wavetable del instante actual</button>
 </div>
 
-<div class="section">
-<label class="label">Presets</label>
+<div class="section osc-mod">
+<div class="osc-mod-h"><span class="osc-lbl">Presets</span></div>
 <div class="row" style="margin-bottom:4px">
 <input type="text" id="preset-name" placeholder="Nombre del preset..." style="flex:1">
-<button class="btn" id="save-preset-btn" style="font-size:10px;padding:3px 8px;white-space:nowrap">Guardar</button>
+<button class="osc-btn btn" id="save-preset-btn" style="font-size:10px;padding:3px 8px;white-space:nowrap">Guardar</button>
 </div>
 <div class="row" style="margin-bottom:4px">
-<button class="btn-sm" id="update-preset-btn" style="flex:1;display:none">⟳ Actualizar "<span id="update-preset-name-label"></span>"</button>
+<button class="osc-btn sm btn-sm" id="update-preset-btn" style="flex:1;display:none">⟳ Actualizar "<span id="update-preset-name-label"></span>"</button>
 </div>
 <div id="presets-list"></div>
 </div>
 
 </div>
 
-<div id="panel-center">
+<div id="panel-center" class="osc-col">
 <div id="chart-info-bar" style="text-align:center;margin-bottom:6px;font-family:'Roboto Mono',monospace;color:var(--text3)">
 <div id="chart-info-preset" style="font-size:11px;color:var(--text2);letter-spacing:0.04em">Sin preset cargado</div>
 <div id="chart-info-details" style="font-size:9px;margin-top:2px">—</div>
@@ -211,7 +699,7 @@ input[type="range"]{accent-color:var(--accent)}
 <div id="wheel-wrap"></div>
 <div id="rta-wrap">
 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px">
-<span style="font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text3);letter-spacing:0.1em;text-transform:uppercase">RTA · 20Hz–20kHz (análisis)</span>
+<span class="osc-lbl">RTA · 20Hz–20kHz (análisis)</span>
 <div style="display:flex;gap:10px">
 <div class="opacity-row">
 <span style="font-size:8px;color:var(--text3)">Espectro</span>
@@ -227,13 +715,14 @@ input[type="range"]{accent-color:var(--accent)}
 </div>
 </div>
 
-<div id="panel-right">
-<div style="padding:8px 10px;border-bottom:1px solid var(--border);font-family:'Roboto Mono',monospace;font-size:9px;color:var(--text3);letter-spacing:0.1em;text-transform:uppercase">Cuerpos</div>
+<div id="panel-right" class="osc-col">
+<div class="osc-mod-h"><span class="osc-lbl">Cuerpos</span></div>
 <div id="bodies-list"></div>
 </div>
 </div>
 
 <div id="midi-monitor"></div>
+<footer class="osc-foot"><span class="osc-status"></span><span><kbd>Enter</kbd>buscar ciudad</span><span>Astral v1.12</span><svg xmlns="http://www.w3.org/2000/svg" class="osc-mark" role="img" aria-label="oscAVlab" viewBox="-30 -30 660 447.09677419354836"><path d="M 69.6774193548387 25.16129032258064 L 25.161290322580644 25.16129032258064 L 25.161290322580644 361.9354838709677 L 69.6774193548387 361.9354838709677" fill="none" stroke="currentColor" stroke-width="50.32258064516129" stroke-linejoin="miter" stroke-linecap="square"></path><path d="M 530.3225806451613 25.16129032258064 L 574.8387096774194 25.16129032258064 L 574.8387096774194 361.9354838709677 L 530.3225806451613 361.9354838709677" fill="none" stroke="currentColor" stroke-width="50.32258064516129" stroke-linejoin="miter" stroke-linecap="square"></path><path d="M 85.16129032258064 193.54838709677418 L 192.5806451612903 61.935483870967715 L 300 193.54838709677418 L 407.41935483870964 325.1612903225806 L 514.8387096774194 193.54838709677418" fill="none" stroke="#00b3a4" stroke-width="54.193548387096776" stroke-linejoin="miter" stroke-linecap="square"></path></svg></footer>
 <script>
 /*
  MIT
@@ -771,7 +1260,7 @@ const rOuter=size*0.46,rSignOut=size*0.435,rSignIn=size*0.355,rTickOut=size*0.35
 let svg=`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">`;
 
 // background dot grid (brand texture)
-svg+=`<defs><pattern id="dotgrid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.6" fill="#F4F1EA" opacity="0.05"/></pattern></defs>`;
+svg+=`<defs><pattern id="dotgrid" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="0.6" fill="var(--osc-fg)" opacity="0.05"/></pattern></defs>`;
 svg+=`<circle cx="${cx}" cy="${cy}" r="${rOuter}" fill="url(#dotgrid)"/>`;
 
 // faint radial house-division lines from center (every 30deg)
@@ -779,14 +1268,14 @@ for(let i=0;i<12;i++){
 const lon0=i*30;
 const p0=polar(lon0,rHouseIn,cx,cy);
 const p1=polar(lon0,rTickIn,cx,cy);
-svg+=`<line x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" stroke="#F4F1EA" stroke-width="0.5" opacity="0.12"/>`;
+svg+=`<line x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" stroke="var(--osc-fg)" stroke-width="0.5" opacity="0.12"/>`;
 }
 
 // outer rings
-svg+=`<circle cx="${cx}" cy="${cy}" r="${rOuter}" fill="none" stroke="#F4F1EA" stroke-width="1.2" opacity="0.55"/>`;
-svg+=`<circle cx="${cx}" cy="${cy}" r="${rSignOut}" fill="none" stroke="#00B3A4" stroke-width="1" opacity="0.4"/>`;
-svg+=`<circle cx="${cx}" cy="${cy}" r="${rSignIn}" fill="none" stroke="#F4F1EA" stroke-width="1" opacity="0.35"/>`;
-svg+=`<circle cx="${cx}" cy="${cy}" r="${rTickIn}" fill="none" stroke="#F4F1EA" stroke-width="0.6" opacity="0.2"/>`;
+svg+=`<circle cx="${cx}" cy="${cy}" r="${rOuter}" fill="none" stroke="var(--osc-fg)" stroke-width="1.2" opacity="0.55"/>`;
+svg+=`<circle cx="${cx}" cy="${cy}" r="${rSignOut}" fill="none" stroke="var(--osc-accent)" stroke-width="1" opacity="0.4"/>`;
+svg+=`<circle cx="${cx}" cy="${cy}" r="${rSignIn}" fill="none" stroke="var(--osc-fg)" stroke-width="1" opacity="0.35"/>`;
+svg+=`<circle cx="${cx}" cy="${cy}" r="${rTickIn}" fill="none" stroke="var(--osc-fg)" stroke-width="0.6" opacity="0.2"/>`;
 
 // degree ticks: minor every 5deg, major every 10deg, sign boundary full-length
 for(let d=0;d<360;d+=5){
@@ -795,20 +1284,20 @@ const isMajor=d%10===0;
 const outLen=isSignBound?rTickOut+6:isMajor?rTickOut+2:rTickOut-4;
 const p0=polar(d,rTickIn,cx,cy);
 const p1=polar(d,outLen,cx,cy);
-svg+=`<line x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" stroke="${isSignBound?'#00B3A4':'#F4F1EA'}" stroke-width="${isSignBound?1:0.6}" opacity="${isSignBound?0.5:0.22}"/>`;
+svg+=`<line x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" stroke="${isSignBound?'var(--osc-accent)':'var(--osc-fg)'}" stroke-width="${isSignBound?1:0.6}" opacity="${isSignBound?0.5:0.22}"/>`;
 }
 // sign boundary lines through the sign ring
 for(let i=0;i<12;i++){
 const lon0=i*30;
 const p0=polar(lon0,rSignOut,cx,cy);
 const p1=polar(lon0,rSignIn,cx,cy);
-svg+=`<line x1="${p1.x}" y1="${p1.y}" x2="${p0.x}" y2="${p0.y}" stroke="#F4F1EA" stroke-width="0.7" opacity="0.3"/>`;
+svg+=`<line x1="${p1.x}" y1="${p1.y}" x2="${p0.x}" y2="${p0.y}" stroke="var(--osc-fg)" stroke-width="0.7" opacity="0.3"/>`;
 }
 // zodiac glyphs
 for(let i=0;i<12;i++){
 const mid=i*30+15;
 const ps=polar(mid,(rSignOut+rSignIn)/2,cx,cy);
-svg+=`<text x="${ps.x}" y="${ps.y}" fill="#C4C0B4" font-size="${size*0.05}" text-anchor="middle" dominant-baseline="central">${ZODIAC_SYM[i]}</text>`;
+svg+=`<text x="${ps.x}" y="${ps.y}" fill="var(--osc-soft)" font-size="${size*0.05}" text-anchor="middle" dominant-baseline="central">${ZODIAC_SYM[i]}</text>`;
 }
 
 // planets — sorted by longitude, staggered radius on close conjunctions to avoid label collisions
@@ -827,7 +1316,7 @@ const pl=polar(st.natalLon,rL,cx,cy);
 const op=st.enabled?1:0.32;
 svg+=`<line x1="${p.x}" y1="${p.y}" x2="${pl.x}" y2="${pl.y}" stroke="${b.color}" stroke-width="0.5" stroke-dasharray="1,2" opacity="${op*0.6}"/>`;
 svg+=`<circle cx="${p.x}" cy="${p.y}" r="3" fill="${b.color}" opacity="${op}"/>`;
-svg+=`<circle cx="${pl.x}" cy="${pl.y}" r="10" fill="#0D0D0C" stroke="${b.color}" stroke-width="1" opacity="${op}"/>`;
+svg+=`<circle cx="${pl.x}" cy="${pl.y}" r="10" fill="var(--osc-bg)" stroke="${b.color}" stroke-width="1" opacity="${op}"/>`;
 svg+=`<text x="${pl.x}" y="${pl.y}" fill="${b.color}" font-size="12" text-anchor="middle" dominant-baseline="central" opacity="${op}">${b.glyph}</text>`;
 });
 svg+=`</svg>`;
@@ -847,7 +1336,7 @@ const hdr=document.createElement('div');hdr.className='body-hdr';
 const dot=document.createElement('span');dot.className='body-glyph';dot.textContent=b.glyph;dot.style.color=b.color;hdr.appendChild(dot);
 const nm=document.createElement('span');nm.className='body-name';nm.textContent=b.name;nm.title=b.meaning;nm.style.cursor='help';nm.style.borderBottom='1px dotted var(--text4)';hdr.appendChild(nm);
 const pos=document.createElement('span');pos.className='body-pos';pos.textContent=st.sign?`${st.sign} ${st.signDeg.toFixed(1)}° · C${st.house}`:'—';hdr.appendChild(pos);
-const enBtn=document.createElement('button');enBtn.className=`btn-sm${st.enabled?' active':''}`;enBtn.style.marginLeft='4px';enBtn.textContent=st.enabled?'On':'Off';
+const enBtn=document.createElement('button');enBtn.className=`osc-btn sm btn-sm${st.enabled?' active':''}`;enBtn.style.marginLeft='4px';enBtn.textContent=st.enabled?'On':'Off';
 enBtn.addEventListener('click',()=>{
 st.enabled=!st.enabled;
 if(!st.enabled)stopBodyRhythm(b.key);
@@ -861,7 +1350,7 @@ card.appendChild(hdr);
 const pr=document.createElement('div');pr.className='ctrl-row';
 pr.insertAdjacentHTML('beforeend','<span class="lbl">Altura</span>');
 [['natal','Natal'],['orbital','Orbital'],['rotational','Rotac.']].forEach(([k,label])=>{
-const pb=document.createElement('button');pb.className=`btn-sm${st[k]?' active':''}`;
+const pb=document.createElement('button');pb.className=`osc-btn sm btn-sm${st[k]?' active':''}`;
 const hz=st.natalLon!==undefined?pitchFreq(b,k):null;
 pb.textContent=st[k]&&hz?`${label} (${hz.toFixed(1)}Hz)`:label;
 pb.addEventListener('click',()=>{st[k]=!st[k];updateBodyAudio(b.key);renderBodies()});
@@ -887,7 +1376,7 @@ card.appendChild(or_);
 const rr=document.createElement('div');rr.className='ctrl-row';
 rr.insertAdjacentHTML('beforeend','<span class="lbl">Ritmo</span>');
 [['off','Off'],['tempo','Tempo'],['euclid','Euclid']].forEach(([k,label])=>{
-const rb=document.createElement('button');rb.className=`btn-sm${st.rhythmMode===k?' active':''}`;rb.textContent=label;
+const rb=document.createElement('button');rb.className=`osc-btn sm btn-sm${st.rhythmMode===k?' active':''}`;rb.textContent=label;
 rb.addEventListener('click',()=>{
 st.rhythmMode=k;
 stopBodyRhythm(b.key);
@@ -908,7 +1397,7 @@ card.appendChild(info);
 const orow=document.createElement('div');orow.className='ctrl-row';
 orow.insertAdjacentHTML('beforeend','<span class="lbl">Salida</span>');
 ['off','cc','note','cv'].forEach(k=>{
-const ob=document.createElement('button');ob.className=`btn-sm${st.outType===k?' active':''}`;ob.textContent=k==='off'?'Off':k==='cc'?'CC':k==='note'?'Nota':'CV';
+const ob=document.createElement('button');ob.className=`osc-btn sm btn-sm${st.outType===k?' active':''}`;ob.textContent=k==='off'?'Off':k==='cc'?'CC':k==='note'?'Nota':'CV';
 ob.addEventListener('click',()=>{st.outType=k;renderBodies()});
 orow.appendChild(ob);
 });
@@ -946,7 +1435,7 @@ cvI.addEventListener('change',e=>{st.cvChannel=Math.max(1,Number(e.target.value)
 r2.appendChild(cvI);
 const modeWrap=document.createElement('div');modeWrap.style.cssText='display:flex;gap:2px;margin-left:4px';
 ['cont','gate'].forEach(cm=>{
-const cb=document.createElement('button');cb.className=`btn-sm${st.cvMode===cm?' active':''}`;cb.textContent=cm==='cont'?'Continuo':'Gate';
+const cb=document.createElement('button');cb.className=`osc-btn sm btn-sm${st.cvMode===cm?' active':''}`;cb.textContent=cm==='cont'?'Continuo':'Gate';
 cb.addEventListener('click',()=>{st.cvMode=cm;renderBodies()});
 modeWrap.appendChild(cb);
 });
@@ -1010,7 +1499,7 @@ function getMasterBus(){
 if(!S.masterGain){
 S.masterGain=S.audioCtx.createGain();S.masterGain.gain.value=1;
 S.midFilter=S.audioCtx.createBiquadFilter();S.midFilter.type='peaking';
-S.midFilter.frequency.value=350;S.midFilter.Q.value=0.9;S.midFilter.gain.value=Number($('#mid-cut').value)||0;
+S.midFilter.frequency.value=350;S.midFilter.Q.value=2.5;S.midFilter.gain.value=Number($('#mid-cut').value)||0;
 S.limiter=S.audioCtx.createDynamicsCompressor();
 S.limiter.threshold.value=-10;S.limiter.knee.value=6;S.limiter.ratio.value=16;S.limiter.attack.value=0.003;S.limiter.release.value=0.25;
 S.analyser=S.audioCtx.createAnalyser();S.analyser.fftSize=8192;S.analyser.smoothingTimeConstant=0.75;
@@ -1035,9 +1524,9 @@ if(!S.analyser){requestAnimationFrame(draw);return}
 if(!rtaData)rtaData=new Uint8Array(S.analyser.frequencyBinCount);
 S.analyser.getByteFrequencyData(rtaData);
 ctx2d.clearRect(0,0,W,H);
-ctx2d.fillStyle='#0D0D0C';ctx2d.fillRect(0,0,W,H);
-ctx2d.strokeStyle='#242420';ctx2d.lineWidth=1;
-ctx2d.font=Math.max(9,H*0.07)+"px 'Roboto Mono',monospace";ctx2d.fillStyle='#726E63';ctx2d.textAlign='start';
+ctx2d.fillStyle=OSC.color('well');ctx2d.fillRect(0,0,W,H);
+ctx2d.strokeStyle=OSC.color('rule');ctx2d.lineWidth=1;
+ctx2d.font=Math.max(9,H*0.07)+"px 'Roboto Mono',monospace";ctx2d.fillStyle=OSC.color('mute');ctx2d.textAlign='start';
 [20,50,100,200,500,1000,2000,5000,10000,20000].forEach(f=>{
 const x=freqToX(f,W);
 ctx2d.beginPath();ctx2d.moveTo(x,0);ctx2d.lineTo(x,H);ctx2d.stroke();
@@ -1060,10 +1549,10 @@ pts.push(mag/255);
 ctx2d.beginPath();ctx2d.moveTo(0,H);
 pts.forEach((m,x)=>ctx2d.lineTo(x,H-m*H));
 ctx2d.lineTo(W,H);ctx2d.closePath();
-ctx2d.fillStyle=`rgba(0,179,164,${0.28*specOp})`;ctx2d.fill();
+ctx2d.fillStyle=OSC.alpha('accent',0.28*specOp);ctx2d.fill();
 ctx2d.beginPath();
 pts.forEach((m,x)=>x===0?ctx2d.moveTo(x,H-m*H):ctx2d.lineTo(x,H-m*H));
-ctx2d.strokeStyle=`rgba(0,179,164,${specOp})`;ctx2d.lineWidth=1.3;ctx2d.stroke();
+ctx2d.strokeStyle=OSC.alpha('accent',specOp);ctx2d.lineWidth=1.3;ctx2d.stroke();
 
 // marcadores de altura activa por cuerpo
 const markOp=(S.rtaMarkerOpacity??0.6);
@@ -1432,11 +1921,9 @@ triggerDL(blob,`astral_wavetable_${dtRaw.replace(/[:T]/g,'-')}.wav`);
 $('#export-wavetable-btn').addEventListener('click',exportWavetable);
 
 // ═══════════════════════════════════════════
-// PRESETS (Supabase — proyecto Tools)
+// PRESETS (nube osc[AV]lab)
 // ═══════════════════════════════════════════
-const SUPABASE_URL='https://ywhbfohkfxsrqrgirtlp.supabase.co';
-const SUPABASE_KEY='sb_publishable_unB1TKjRzLvoKxryXERBVg_MhF-QNpg';
-const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const nube=OscNube({app:'astral',publico:true,version:'1.12',antes:'#presets-list',alCambiar:()=>renderPresets()});
 
 function serializePreset(){
 const bodiesOut={};
@@ -1504,24 +1991,16 @@ cc:saved.cc||1,channel:saved.channel||1,note:saved.note??60,cvChannel:saved.cvCh
 });
 calcChart(); // calcChart ya refresca audio/ritmos si S.playing — no duplicar acá
 }
-async function fetchPresets(){
-const{data,error}=await sb.from('astral_presets').select('id,name,data,created_at').order('created_at',{ascending:false});
-if(error){console.error('fetchPresets',error);return{error}}
-return{data:data||[]};
-}
 async function renderPresets(){
 const area=$('#presets-list');
 area.innerHTML='<div style="font-size:10px;color:var(--text4);padding:3px 4px">Cargando…</div>';
-const{data,error}=await fetchPresets();
+const data=await nube.lista(),rotulo=nube.rotulos();
 area.innerHTML='';
-if(error){
-area.innerHTML=`<div style="font-size:10px;color:var(--danger);padding:3px 4px;line-height:1.4">Error Supabase: ${error.message||error.code||'desconocido'}<br><span style="color:var(--text4)">Revisá que la tabla astral_presets exista con RLS pública (select/insert/delete/update) en el proyecto Tools.</span></div>`;
-return;
-}
 if(!data.length){area.innerHTML='<div style="font-size:10px;color:var(--text4);padding:3px 4px">Sin presets</div>';return}
 data.forEach(p=>{
 const div=document.createElement('div');div.className='preset-item';
-div.innerHTML=`<span style="flex:1">${p.name}</span><span class="preset-edit" title="Renombrar" style="font-size:10px;color:var(--text4);cursor:pointer;padding:0 3px">✎</span><span class="preset-del" title="Borrar">✕</span>`;
+div.innerHTML=`<span style="flex:1"></span>${p.grupo==='compartido'?'':'<span class="preset-edit" title="Renombrar" style="font-size:10px;color:var(--text4);cursor:pointer;padding:0 3px">✎</span><span class="preset-del" title="Borrar">✕</span>'}`;
+div.firstChild.textContent=p.name;
 div.addEventListener('click',e=>{if(e.target.classList.contains('preset-del')||e.target.classList.contains('preset-edit'))return;
 loadPreset(p.data);
 S.currentPresetId=p.id;S.currentPresetName=p.name;
@@ -1529,23 +2008,22 @@ updateChartInfoBar();
 $('#update-preset-btn').style.display='block';
 $('#update-preset-name-label').textContent=p.name;
 });
-div.querySelector('.preset-edit').addEventListener('click',async e=>{
+div.querySelector('.preset-edit')?.addEventListener('click',async e=>{
 e.stopPropagation();
 const newName=prompt('Nuevo nombre para el preset:',p.name);
 if(!newName||!newName.trim()||newName.trim()===p.name)return;
-const{error}=await sb.from('astral_presets').update({name:newName.trim()}).eq('id',p.id);
-if(error){alert('Error al renombrar: '+error.message);return}
+try{await nube.renombrar(p.id,newName.trim())}catch(e){alert('Error al renombrar: '+e.message);return}
 if(S.currentPresetId===p.id){S.currentPresetName=newName.trim();updateChartInfoBar();$('#update-preset-name-label').textContent=newName.trim()}
 renderPresets();
 });
-div.querySelector('.preset-del').addEventListener('click',async e=>{
+div.querySelector('.preset-del')?.addEventListener('click',async e=>{
 e.stopPropagation();
 if(!confirm(`¿Borrar preset "${p.name}"?`))return;
-const{error}=await sb.from('astral_presets').delete().eq('id',p.id);
-if(error){alert('Error al borrar: '+error.message);return}
+try{await nube.borrar(p.id)}catch(e){alert('Error al borrar: '+e.message);return}
 if(S.currentPresetId===p.id){S.currentPresetId=null;S.currentPresetName='';updateChartInfoBar();$('#update-preset-btn').style.display='none'}
 renderPresets();
 });
+const r=rotulo(p);if(r)area.appendChild(r);
 area.appendChild(div);
 });
 }
@@ -1554,8 +2032,7 @@ const name=$('#preset-name').value.trim();
 if(!name){alert('Poné un nombre para el preset');return}
 const btn=$('#save-preset-btn');btn.disabled=true;btn.textContent='Guardando…';
 try{
-const{data,error}=await sb.from('astral_presets').insert({name,data:serializePreset()}).select().single();
-if(error)throw error;
+const data=await nube.guardar({name,data:serializePreset()});
 $('#preset-name').value='';
 S.currentPresetId=data.id;S.currentPresetName=data.name;
 updateChartInfoBar();
@@ -1569,8 +2046,9 @@ $('#update-preset-btn').addEventListener('click',async()=>{
 if(!S.currentPresetId)return;
 const btn=$('#update-preset-btn');btn.disabled=true;const orig=btn.innerHTML;btn.textContent='Actualizando…';
 try{
-const{error}=await sb.from('astral_presets').update({data:serializePreset()}).eq('id',S.currentPresetId);
-if(error)throw error;
+const r=await nube.guardar({id:S.currentPresetId,name:S.currentPresetName,data:serializePreset()});
+S.currentPresetId=r.id;S.currentPresetName=r.name;updateChartInfoBar();btn.disabled=false;btn.innerHTML=orig;$('#update-preset-name-label').textContent=r.name;
+renderPresets();return;
 }catch(e){alert('Error al actualizar: '+e.message)}
 btn.disabled=false;btn.innerHTML=orig;
 });
